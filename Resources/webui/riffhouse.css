@@ -356,3 +356,5 @@
 .rh-cams button { font: 600 12px inherit; font-family: inherit; min-height: 30px; padding: 0 10px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: rgba(20,12,16,0.8); color: var(--text); cursor: pointer; text-align: left; }
 .rh-cams button.on { background: var(--accent); color: #07201c; border-color: var(--accent); }
 .rh-results { z-index: 3; }
+/* Latency suggestion: only visible when there is something to suggest. */
+#rhLatencySuggest[hidden] { display: none; }
