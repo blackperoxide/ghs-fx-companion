@@ -1,6 +1,19 @@
 # Handoff: GHS FX Companion
 
-## Newest work: Vocal Chain, DiffVox reference matching (branch `ghs-studio-full`, 2026-11-30)
+## Newest work: Flip, rule-based sample flipping (branch `ghs-studio-full`, 2026-11-30)
+A new "Launchpad" tab, Flip sub-pane. Load your own audio (`Source/FlipEngine.*`), press
+FLIP for a deterministic chopped/reversed/resequenced/pitched variation (four fixed profiles:
+Bounce/Roll/Drift/Space), Turn/Reverse/pitch/filter it further, heart up to 8 favorites into
+a tray, Export writes a WAV to `~/Music/GHS/Studio/Flips/` and reveals it in Finder. No
+generative AI, no ML - inspired by Looplair's Flip and oneplugin.ai's FLIPSHIT. The sub-nav
+has a disabled "Chords" tab already in place for the next Launchpad piece (below) to land in
+without restructuring. Caught and fixed during review, not left for the user to hit: preview
+playback and WAV export were both briefly going out at the loaded file's own sample rate
+instead of the host's - fixed to resample the same way RiffHouse's own backing-track
+playback already has to. NOT verified: no macOS/DAW build test; the actual chop/resequence
+*feel* of the four profiles is a creative-tuning question that needs real ears on real audio.
+
+## Newest work before that: Vocal Chain, DiffVox reference matching (2026-11-30)
 A "Vocal Chain..." button next to Import Recipe in the Rack tab. Give it a dry vocal take
 and a reference recording (typically a Suno vocal stem), and `tools/vocal_chain_suggest.py`
 fits Sony's DiffVox (vendored at `tools/vendor/diffvox`, MIT, pinned commit confirmed in
@@ -16,12 +29,12 @@ run. First job when tested: run it for real, report back wall-clock time for the
 (see the script's own docstring for that fallback).
 
 ## Also in flight this session (a unified "Studio Launchpad" push, in this order)
-1. Vocal Chain (above) - done.
-2. Flip-style sample engine (rule-based chop/reverse/resequence on the user's own audio,
-   inspired by Looplair's Flip / oneplugin.ai's FLIPSHIT - explicitly no generative AI) - next.
+1. Vocal Chain - done.
+2. Flip (above) - done.
 3. A chord-pad grid (oneplugin.ai's "One Chords" concept, rule-based progressions -> MIDI,
-   not the AI beat-maker side of that product) - reuses Voice's per-slot MIDI targeting.
-   Both 2 and 3 land in one new tab ("Launchpad"), not two separate tabs.
+   not the AI beat-maker side of that product) - next. Lands as the Launchpad tab's second
+   sub-pane (the "Chords" button is already there, disabled, next to Flip). Reuses Voice's
+   per-slot MIDI targeting.
 4. Voice latency tuning (v1 is ~90-150ms, stated honestly in its own plan).
 5. Voice v2: a trainable vocal-percussion rhythm classifier (deferred from v1 on purpose -
    genuinely new ML work, not a quick add; gets its own planning pass when its turn comes).
