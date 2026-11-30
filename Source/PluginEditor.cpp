@@ -69,6 +69,11 @@ GHSFXCompanionEditor::GHSFXCompanionEditor(GHSFXCompanionProcessor& p)
             {
                 completion(handleToggleBypass(args));
             })
+        .withNativeFunction("toggleSlotMidi",
+            [this](const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion)
+            {
+                completion(handleToggleSlotMidi(args));
+            })
         .withNativeFunction("refreshPluginScan",
             [this](const juce::Array<juce::var>&, juce::WebBrowserComponent::NativeFunctionCompletion completion)
             {
@@ -248,6 +253,7 @@ juce::var GHSFXCompanionEditor::handleGetState()
                                          ? juce::var(plugin->getPluginDescription().pluginFormatName)
                                          : juce::var());
         slot->setProperty("bypassed", ghsProcessor.getSlotBypassParameter(i)->get());
+        slot->setProperty("midiEnabled", ghsProcessor.getSlotMidiEnabledParameter(i)->get());
 
         slots.add(juce::var(slot.get()));
     }
@@ -359,6 +365,16 @@ juce::var GHSFXCompanionEditor::handleToggleBypass(const juce::Array<juce::var>&
         return {};
 
     auto* param = ghsProcessor.getSlotBypassParameter((int) args[0]);
+    *param = !param->get();
+    return {};
+}
+
+juce::var GHSFXCompanionEditor::handleToggleSlotMidi(const juce::Array<juce::var>& args)
+{
+    if (args.size() < 1)
+        return {};
+
+    auto* param = ghsProcessor.getSlotMidiEnabledParameter((int) args[0]);
     *param = !param->get();
     return {};
 }

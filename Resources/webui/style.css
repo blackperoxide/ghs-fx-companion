@@ -304,7 +304,10 @@ html, body {
 .slot-name.empty { color: var(--text-faint); font-weight: 400; font-style: italic; }
 .slot-format { color: var(--text-faint); font-size: 10.5px; margin-top: 1px; }
 
-.slot-actions { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.slot-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+
+.switch-group { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.switch-caption { line-height: 1; }
 
 .drag-handle {
   cursor: grab;
@@ -341,6 +344,8 @@ html, body {
 .switch input:checked + .switch-track { background: rgba(224, 164, 88, 0.25); border-color: rgba(224,164,88,0.5); }
 .switch input:checked + .switch-track::before { transform: translateX(15px); background: var(--amber); }
 .switch input:disabled + .switch-track { opacity: 0.4; cursor: default; }
+.switch-accent input:checked + .switch-track { background: rgba(94, 200, 184, 0.25); border-color: rgba(94,200,184,0.5); }
+.switch-accent input:checked + .switch-track::before { background: var(--accent); }
 
 .icon-btn {
   width: 26px; height: 26px;

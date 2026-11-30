@@ -99,6 +99,16 @@ public:
      */
     juce::AudioParameterBool* getSlotBypassParameter(int slotIndex) const;
 
+    /**
+     * One per slot, also declared at construction, default on. Whether this
+     * slot receives the host's incoming MIDI (a MIDI keyboard, a MIDI guitar
+     * controller, anything the DAW routes to this track) in processBlock.
+     * Independent of Voice's own generated notes - see processBlock. Lets
+     * several slots play together off one external MIDI controller, or just
+     * one, without the rest reacting to notes meant for someone else.
+     */
+    juce::AudioParameterBool* getSlotMidiEnabledParameter(int slotIndex) const;
+
     // --- Tone capture + axis-based recommendation (record what's coming in,
     // then suggest a chain the same way the web app's prompt matcher would -
     // see ToneAnalyzer.h / ToneRecommendation.h) ---
@@ -160,6 +170,7 @@ private:
     {
         std::unique_ptr<juce::AudioPluginInstance> plugin;
         juce::AudioParameterBool* bypassParam = nullptr; // owned by the AudioProcessor parameter list
+        juce::AudioParameterBool* midiEnabledParam = nullptr; // likewise
         juce::MemoryBlock pendingState;
     };
 

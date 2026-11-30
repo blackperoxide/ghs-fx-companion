@@ -304,6 +304,31 @@ function renderSlots() {
     const actions = document.createElement("div");
     actions.className = "slot-actions";
 
+    const midiGroup = document.createElement("div");
+    midiGroup.className = "switch-group";
+    const midiCaption = document.createElement("span");
+    midiCaption.className = "switch-caption muted small";
+    midiCaption.textContent = "MIDI";
+    const midiLabel = document.createElement("label");
+    midiLabel.className = "switch switch-accent";
+    midiLabel.title = "Let this slot receive the host's incoming MIDI (a MIDI keyboard, a MIDI guitar controller, anything routed to this track) - on by default";
+    const midiInput = document.createElement("input");
+    midiInput.type = "checkbox";
+    midiInput.checked = slot.midiEnabled !== false;
+    midiInput.disabled = !slot.name;
+    midiInput.addEventListener("change", () => toggleSlotMidi(slot.index));
+    const midiTrack = document.createElement("span");
+    midiTrack.className = "switch-track";
+    midiLabel.appendChild(midiInput);
+    midiLabel.appendChild(midiTrack);
+    midiGroup.appendChild(midiCaption);
+    midiGroup.appendChild(midiLabel);
+
+    const bypassGroup = document.createElement("div");
+    bypassGroup.className = "switch-group";
+    const bypassCaption = document.createElement("span");
+    bypassCaption.className = "switch-caption muted small";
+    bypassCaption.textContent = "Byp";
     const switchLabel = document.createElement("label");
     switchLabel.className = "switch";
     switchLabel.title = "Bypass this slot";
@@ -316,11 +341,14 @@ function renderSlots() {
     switchTrack.className = "switch-track";
     switchLabel.appendChild(switchInput);
     switchLabel.appendChild(switchTrack);
+    bypassGroup.appendChild(bypassCaption);
+    bypassGroup.appendChild(switchLabel);
 
     const editBtn = iconButton("✎", "Open plugin editor", !slot.name, () => callNative("openHostedEditor", slot.index));
     const removeBtn = iconButton("✕", "Remove", !slot.name, () => unloadSlot(slot.index), true);
 
-    actions.appendChild(switchLabel);
+    actions.appendChild(midiGroup);
+    actions.appendChild(bypassGroup);
     actions.appendChild(editBtn);
     actions.appendChild(removeBtn);
 
@@ -402,6 +430,11 @@ async function moveSlot(from, to) {
 
 async function toggleBypass(slotIndex) {
   await callNative("toggleBypass", slotIndex);
+  await refreshState();
+}
+
+async function toggleSlotMidi(slotIndex) {
+  await callNative("toggleSlotMidi", slotIndex);
   await refreshState();
 }
 

@@ -27,6 +27,15 @@ GHSFXCompanionProcessor::GHSFXCompanionProcessor()
             false);
         addParameter(param);
         chain[(size_t) i].bypassParam = param;
+
+        // Default on, so a slot with no saved state behaves exactly like before
+        // this parameter existed - every loaded slot sees the host's MIDI.
+        auto* midiParam = new juce::AudioParameterBool(
+            { "slotMidiEnabled" + juce::String(i), 1 },
+            "Slot " + juce::String(i + 1) + " MIDI",
+            true);
+        addParameter(midiParam);
+        chain[(size_t) i].midiEnabledParam = midiParam;
     }
 
     addParameter(visualIntensityParam = new juce::AudioParameterFloat(
@@ -118,26 +127,42 @@ void GHSFXCompanionProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     voice.drainPendingMidiInto(voiceMidi);
     const int voiceTarget = voice.getTargetSlot();
 
-    // Same buffer threaded through every non-empty, non-bypassed slot in order -
-    // that's the whole chain. Empty slots and bypassed slots are transparent.
-    // The slot Voice targets also gets Voice's generated notes merged on top of
-    // whatever MIDI it already receives - every other slot is untouched.
+    // Same audio buffer threaded through every non-empty, non-bypassed slot in
+    // order - that's the whole chain. Empty slots and bypassed slots are
+    // transparent. Each slot's own "MIDI" toggle decides whether it sees the
+    // host's incoming MIDI (a MIDI keyboard, a MIDI guitar controller, anything
+    // the DAW routes to this track) - on by default, so several slots can play
+    // together off one external controller, or just one if the rest are
+    // turned off. The slot Voice targets also gets Voice's own generated notes
+    // merged in, regardless of that toggle - Voice's notes aren't host MIDI.
     for (int i = 0; i < maxChainSlots; ++i)
     {
         auto& slot = chain[(size_t) i];
         if (slot.plugin == nullptr || slot.bypassParam->get())
             continue;
 
-        if (i == voiceTarget && voiceMidi.getNumEvents() > 0)
+        const bool wantsHostMidi = slot.midiEnabledParam->get();
+        const bool isVoiceTarget = (i == voiceTarget && voiceMidi.getNumEvents() > 0);
+
+        if (wantsHostMidi && isVoiceTarget)
         {
             juce::MidiBuffer merged;
             merged.addEvents(midiMessages, 0, buffer.getNumSamples(), 0);
             merged.addEvents(voiceMidi, 0, buffer.getNumSamples(), 0);
             slot.plugin->processBlock(buffer, merged);
         }
-        else
+        else if (wantsHostMidi)
         {
             slot.plugin->processBlock(buffer, midiMessages);
+        }
+        else if (isVoiceTarget)
+        {
+            slot.plugin->processBlock(buffer, voiceMidi);
+        }
+        else
+        {
+            juce::MidiBuffer none;
+            slot.plugin->processBlock(buffer, none);
         }
     }
 
@@ -293,6 +318,12 @@ juce::AudioParameterBool* GHSFXCompanionProcessor::getSlotBypassParameter(int sl
     return chain[(size_t) slotIndex].bypassParam;
 }
 
+juce::AudioParameterBool* GHSFXCompanionProcessor::getSlotMidiEnabledParameter(int slotIndex) const
+{
+    jassert(isValidSlot(slotIndex));
+    return chain[(size_t) slotIndex].midiEnabledParam;
+}
+
 juce::ValueTree GHSFXCompanionProcessor::chainStateToValueTree()
 {
     juce::ValueTree state("GHSFXCompanionState");
@@ -307,6 +338,7 @@ juce::ValueTree GHSFXCompanionProcessor::chainStateToValueTree()
         slotState.setProperty("index", i, nullptr);
         slotState.setProperty("identifier", slot.plugin->getPluginDescription().createIdentifierString(), nullptr);
         slotState.setProperty("bypass", slot.bypassParam->get(), nullptr);
+        slotState.setProperty("midiEnabled", slot.midiEnabledParam->get(), nullptr);
 
         juce::MemoryBlock hostedState;
         slot.plugin->getStateInformation(hostedState);
@@ -394,6 +426,7 @@ void GHSFXCompanionProcessor::applyChainStateValueTree(const juce::ValueTree& st
         }
 
         const bool bypass = slotState.getProperty("bypass", false);
+        const bool midiEnabled = slotState.getProperty("midiEnabled", true);
         auto& slot = chain[(size_t) slotIndex];
         slot.pendingState.fromBase64Encoding(slotState.getProperty("pluginState").toString());
 
@@ -416,13 +449,14 @@ void GHSFXCompanionProcessor::applyChainStateValueTree(const juce::ValueTree& st
             continue;
         }
 
-        loadPluginIntoSlot(slotIndex, *match, [this, slotIndex, bypass, finishOne](const juce::String& error)
+        loadPluginIntoSlot(slotIndex, *match, [this, slotIndex, bypass, midiEnabled, finishOne](const juce::String& error)
         {
             auto& s = chain[(size_t) slotIndex];
             if (error.isEmpty() && s.plugin != nullptr && s.pendingState.getSize() > 0)
                 s.plugin->setStateInformation(s.pendingState.getData(), (int) s.pendingState.getSize());
 
             *s.bypassParam = bypass;
+            *s.midiEnabledParam = midiEnabled;
             console1->slotStateRestored(slotIndex);
             finishOne();
         }, !hasConsole1State);
