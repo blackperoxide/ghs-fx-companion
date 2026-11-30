@@ -503,6 +503,11 @@ document.getElementById("importRecipeBtn").addEventListener("click", () => {
   callNative("importRecipe");
 });
 
+document.getElementById("vocalChainBtn").addEventListener("click", async () => {
+  const result = await callNative("vcImportReference");
+  if (result && result.stages) showSuggestions(result);
+});
+
 onNative("recipeImported", async ({ matchedCount, unmatchedNames }) => {
   await refreshState();
   if (matchedCount > 0) {
@@ -570,7 +575,9 @@ function showSuggestions(payload) {
 
   const header = document.createElement("div");
   header.className = "suggest-header";
-  header.innerHTML = "Closest of your 5 original vibes: <span class=\"vibe\">" + escapeHtml(payload.nearestVibe || "-") + "</span>";
+  header.innerHTML = payload.sourceLabel
+    ? "<span class=\"vibe\">" + escapeHtml(payload.sourceLabel) + "</span>"
+    : "Closest of your 5 original vibes: <span class=\"vibe\">" + escapeHtml(payload.nearestVibe || "-") + "</span>";
   wrap.appendChild(header);
 
   if (!payload.stages || payload.stages.length === 0) {

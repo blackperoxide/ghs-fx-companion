@@ -60,6 +60,7 @@ target_sources(GHSFXCompanion PRIVATE
     Source/ToneAnalyzer.cpp
     Source/ToneRecommendation.cpp
     Source/RiffHouseEngine.cpp
+    Source/VocalChainImport.cpp
     Source/StudioEngine.cpp
     Source/VisualsEngine.cpp
     Source/Console1Engine.cpp

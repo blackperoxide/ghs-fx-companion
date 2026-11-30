@@ -100,6 +100,11 @@ GHSFXCompanionEditor::GHSFXCompanionEditor(GHSFXCompanionProcessor& p)
                 handleImportRecipe();
                 completion({});
             })
+        .withNativeFunction("vcImportReference",
+            [this](const juce::Array<juce::var>&, juce::WebBrowserComponent::NativeFunctionCompletion completion)
+            {
+                handleImportVocalChainReference(completion);
+            })
         .withNativeFunction("startToneCapture",
             [this](const juce::Array<juce::var>&, juce::WebBrowserComponent::NativeFunctionCompletion completion)
             {
@@ -544,6 +549,79 @@ void GHSFXCompanionEditor::handleStopToneCaptureAndAnalyze(juce::WebBrowserCompo
 
             juce::DynamicObject::Ptr payload = new juce::DynamicObject();
             payload->setProperty("nearestVibe", nearestVibeLabel);
+            payload->setProperty("stages", stagesVar);
+            completion(juce::var(payload.get()));
+        });
+}
+
+void GHSFXCompanionEditor::handleImportVocalChainReference(juce::WebBrowserComponent::NativeFunctionCompletion completion)
+{
+    vocalChainFileChooser = std::make_unique<juce::FileChooser>(
+        "Import Vocal Chain (.json, from tools/vocal_chain_suggest.py)",
+        juce::File(), "*.json");
+
+    vocalChainFileChooser->launchAsync(
+        juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+        [this, completion](const juce::FileChooser& fc)
+        {
+            auto file = fc.getResult();
+            if (!file.existsAsFile())
+            {
+                completion({});
+                return;
+            }
+
+            auto stages = GHSVocalChainImport::loadAndConvert(file, allScannedPlugins);
+            if (stages.empty())
+            {
+                emitToast("Couldn't read a vocal chain suggestion from \"" + file.getFileName() + "\".", "error");
+                completion({});
+                return;
+            }
+
+            // Same "next empty slot in order" assignment stopToneCaptureAndAnalyze
+            // uses, so the frontend's Load/Load All buttons work identically.
+            juce::Array<int> emptySlots;
+            for (int i = 0; i < GHSFXCompanionProcessor::maxChainSlots; ++i)
+                if (ghsProcessor.getPluginInSlot(i) == nullptr)
+                    emptySlots.add(i);
+
+            int slotCursor = 0;
+            juce::Array<juce::var> stagesVar;
+
+            for (auto& stage : stages)
+            {
+                juce::DynamicObject::Ptr stageObj = new juce::DynamicObject();
+                stageObj->setProperty("name", stage.name);
+                stageObj->setProperty("role", stage.role);
+                stageObj->setProperty("note", stage.note);
+
+                juce::Array<juce::var> optionsVar;
+                bool hasOwned = false;
+                for (auto& opt : stage.options)
+                {
+                    juce::DynamicObject::Ptr optObj = new juce::DynamicObject();
+                    optObj->setProperty("brand", opt.brand);
+                    optObj->setProperty("plugin", opt.plugin);
+                    optObj->setProperty("tip", opt.tip);
+                    optObj->setProperty("owned", opt.owned);
+                    if (opt.owned)
+                    {
+                        optObj->setProperty("identifier", opt.description.createIdentifierString());
+                        hasOwned = true;
+                    }
+                    optionsVar.add(juce::var(optObj.get()));
+                }
+                stageObj->setProperty("options", optionsVar);
+                stageObj->setProperty("targetSlotIndex", (hasOwned && slotCursor < emptySlots.size())
+                                                              ? juce::var(emptySlots[slotCursor++])
+                                                              : juce::var());
+
+                stagesVar.add(juce::var(stageObj.get()));
+            }
+
+            juce::DynamicObject::Ptr payload = new juce::DynamicObject();
+            payload->setProperty("sourceLabel", "Reference match (DiffVox)");
             payload->setProperty("stages", stagesVar);
             completion(juce::var(payload.get()));
         });

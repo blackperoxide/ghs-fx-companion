@@ -4,6 +4,7 @@
 #include "PluginProcessor.h"
 #include "RecipeImport.h"
 #include "ToneRecommendation.h"
+#include "VocalChainImport.h"
 
 /**
  * Web-based UI: the actual interface (plugin browser, rack, presets, record &
@@ -53,6 +54,7 @@ private:
                            juce::WebBrowserComponent::NativeFunctionCompletion completion);
     juce::var handleDeletePreset(const juce::Array<juce::var>& args);
     void handleImportRecipe();
+    void handleImportVocalChainReference(juce::WebBrowserComponent::NativeFunctionCompletion completion);
     void handleStartToneCapture();
     void handleStopToneCaptureAndAnalyze(juce::WebBrowserComponent::NativeFunctionCompletion completion);
     void handleOpenHostedEditor(const juce::Array<juce::var>& args);
@@ -131,6 +133,7 @@ private:
     juce::Array<juce::PluginDescription> allScannedPlugins;
 
     std::unique_ptr<juce::FileChooser> recipeFileChooser;
+    std::unique_ptr<juce::FileChooser> vocalChainFileChooser;
     std::unique_ptr<juce::FileChooser> riffFileChooser;
     std::unique_ptr<juce::FileChooser> studioFileChooser;
     int toneTickDivider = 0;

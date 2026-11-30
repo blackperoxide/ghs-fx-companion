@@ -27,6 +27,7 @@ if [ "${1:-}" != "--verify" ]; then
   if [ ! -x "$VENV/bin/python" ]; then python3 -m venv "$VENV" || echo "could not create venv"; fi
   "$VENV/bin/python" -m pip install --quiet --upgrade pip
   "$VENV/bin/python" -m pip install "demucs>=4.0.1" "basic-pitch>=0.4.0" torch "librosa>=0.8.0" soundfile numpy pretty_midi \
+    torchaudio torchlpc torchcomp torch_fftconv torchlibrosa auraloss hydra-core omegaconf pyloudnorm scipy \
     || note "pip install had errors above; copy them back to Computer"
 fi
 
