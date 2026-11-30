@@ -1,5 +1,31 @@
 # Handoff: GHS FX Companion
 
+## Newest work: Vocal Chain, DiffVox reference matching (branch `ghs-studio-full`, 2026-11-30)
+A "Vocal Chain..." button next to Import Recipe in the Rack tab. Give it a dry vocal take
+and a reference recording (typically a Suno vocal stem), and `tools/vocal_chain_suggest.py`
+fits Sony's DiffVox (vendored at `tools/vendor/diffvox`, MIT, pinned commit confirmed in
+that folder's `VENDORED.md`) to the gap between them, writing a named-value JSON
+(EQ/compressor/delay/reverb/pan) that `Source/VocalChainImport.cpp` turns into the same
+suggestion-modal flow the guitar-tone "Record & Suggest" path already uses. Deliberately no
+zero-reference mode - DiffVox needs a reference by design, and this user's workflow always
+has one (the Suno stem). Grounded by actually cloning and reading DiffVox's source (not just
+its README) - see the plan this was built from if questions come up about parameter mapping.
+NOT verified: no PyTorch/GPU in this sandbox, so `vocal_chain_suggest.py` has never actually
+run. First job when tested: run it for real, report back wall-clock time for the default
+2000 epochs on CPU, and whether `reg-ckpts/`'s pretrained regression CNN is needed instead
+(see the script's own docstring for that fallback).
+
+## Also in flight this session (a unified "Studio Launchpad" push, in this order)
+1. Vocal Chain (above) - done.
+2. Flip-style sample engine (rule-based chop/reverse/resequence on the user's own audio,
+   inspired by Looplair's Flip / oneplugin.ai's FLIPSHIT - explicitly no generative AI) - next.
+3. A chord-pad grid (oneplugin.ai's "One Chords" concept, rule-based progressions -> MIDI,
+   not the AI beat-maker side of that product) - reuses Voice's per-slot MIDI targeting.
+   Both 2 and 3 land in one new tab ("Launchpad"), not two separate tabs.
+4. Voice latency tuning (v1 is ~90-150ms, stated honestly in its own plan).
+5. Voice v2: a trainable vocal-percussion rhythm classifier (deferred from v1 on purpose -
+   genuinely new ML work, not a quick add; gets its own planning pass when its turn comes).
+
 ## Newest work: Voice tab, voice-to-MIDI (branch `ghs-studio-full`, 2026-11-26)
 Real-time voice-to-MIDI: sing/hum a melody, it drives one chosen Rack slot's hosted
 instrument/sampler directly - no external virtual MIDI port, no DAW routing, unlike
