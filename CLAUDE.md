@@ -1,0 +1,121 @@
+# Handoff: GHS FX Companion
+
+## Newest work: Flip, rule-based sample flipping (branch `ghs-studio-full`, 2026-11-30)
+A new "Launchpad" tab, Flip sub-pane. Load your own audio (`Source/FlipEngine.*`), press
+FLIP for a deterministic chopped/reversed/resequenced/pitched variation (four fixed profiles:
+Bounce/Roll/Drift/Space), Turn/Reverse/pitch/filter it further, heart up to 8 favorites into
+a tray, Export writes a WAV to `~/Music/GHS/Studio/Flips/` and reveals it in Finder. No
+generative AI, no ML - inspired by Looplair's Flip and oneplugin.ai's FLIPSHIT. The sub-nav
+has a disabled "Chords" tab already in place for the next Launchpad piece (below) to land in
+without restructuring. Caught and fixed during review, not left for the user to hit: preview
+playback and WAV export were both briefly going out at the loaded file's own sample rate
+instead of the host's - fixed to resample the same way RiffHouse's own backing-track
+playback already has to. NOT verified: no macOS/DAW build test; the actual chop/resequence
+*feel* of the four profiles is a creative-tuning question that needs real ears on real audio.
+
+## Newest work before that: Vocal Chain, DiffVox reference matching (2026-11-30)
+A "Vocal Chain..." button next to Import Recipe in the Rack tab. Give it a dry vocal take
+and a reference recording (typically a Suno vocal stem), and `tools/vocal_chain_suggest.py`
+fits Sony's DiffVox (vendored at `tools/vendor/diffvox`, MIT, pinned commit confirmed in
+that folder's `VENDORED.md`) to the gap between them, writing a named-value JSON
+(EQ/compressor/delay/reverb/pan) that `Source/VocalChainImport.cpp` turns into the same
+suggestion-modal flow the guitar-tone "Record & Suggest" path already uses. Deliberately no
+zero-reference mode - DiffVox needs a reference by design, and this user's workflow always
+has one (the Suno stem). Grounded by actually cloning and reading DiffVox's source (not just
+its README) - see the plan this was built from if questions come up about parameter mapping.
+NOT verified: no PyTorch/GPU in this sandbox, so `vocal_chain_suggest.py` has never actually
+run. First job when tested: run it for real, report back wall-clock time for the default
+2000 epochs on CPU, and whether `reg-ckpts/`'s pretrained regression CNN is needed instead
+(see the script's own docstring for that fallback).
+
+## Also in flight this session (a unified "Studio Launchpad" push, in this order)
+1. Vocal Chain - done.
+2. Flip (above) - done.
+3. A chord-pad grid (oneplugin.ai's "One Chords" concept, rule-based progressions -> MIDI,
+   not the AI beat-maker side of that product) - next. Lands as the Launchpad tab's second
+   sub-pane (the "Chords" button is already there, disabled, next to Flip). Reuses Voice's
+   per-slot MIDI targeting.
+4. Voice latency tuning (v1 is ~90-150ms, stated honestly in its own plan).
+5. Voice v2: a trainable vocal-percussion rhythm classifier (deferred from v1 on purpose -
+   genuinely new ML work, not a quick add; gets its own planning pass when its turn comes).
+
+## Newest work: Voice tab, voice-to-MIDI (branch `ghs-studio-full`, 2026-11-26)
+Real-time voice-to-MIDI: sing/hum a melody, it drives one chosen Rack slot's hosted
+instrument/sampler directly - no external virtual MIDI port, no DAW routing, unlike
+Dubler 2. Melody mode only (v1); vocal-percussion rhythm mode (trainable hit
+classification) is a separate, later v2, not started or scaffolded. See
+`Source/VoiceEngine.h/.cpp` - reuses `RiffHouse::decimate`/`rmsOf`/`detectPitchYin`
+(now externally linked, were anonymous-namespace-private to RiffHouseEngine.cpp) and
+`Visuals::Engine`'s fast/slow envelope-follower idiom for note onset/offset.
+Built and syntax-reviewed line-by-line against the real surrounding code (no vendored
+JUCE checkout in this sandbox, so **not compiled here**). NOT verified: actual AU/VST3
+build (`BinaryData::voice_js`/`voice_css` symbol names are inferred from the existing
+hyphen-stripping behavior, not confirmed by a real build), real microphone input against
+the chosen gate (0.0015-0.012 RMS)/clarity (0.72) thresholds, any DAW/Logic host test of
+the new `voiceEnabled`/`voiceSensitivity` parameters or the modified rack `processBlock`
+loop. First job when Shawn is home: `./rebuild.sh`, then the Voice tab's own verification
+steps in `/root/.claude/plans/valiant-seeking-meadow.md` (load any sampler into a Rack
+slot, pick it as Voice's target, sing/hum, confirm it plays with zero extra MIDI routing).
+
+## Combined branch: `ghs-studio-full` (2026-11-09)
+Shawn asked for Riff House and GHS FX Companion to be one full branch. `ghs-studio-full` =
+`console1-controller` (which already contained riffhouse -> riffhouse-routine -> studio-launchpad,
+linear history) + TRIO work. Work here from now on; the older branches are kept, not deleted.
+New in this branch: `docs/TRIO.md`, `tools/trio_capture.py` (+ `tools/test_trio_capture.py`),
+`tools/trio_firmware.py`, `tools/rea_mac_install.sh` + `tools/rea/` (REA 6.5.0 pinned).
+Trio rule: never build or flash a modified TRIO MCU image; DSP experiments only, stock DSP first.
+
+## Newest work: Console 1 controller (branch `console1-controller`, off `studio-launchpad`)
+Read `docs/CONSOLE1.md`. Console 1 Mk I as hands-on knobs for hosted plugins: on-screen map, Learn, auto-map
+suggestions, per-plugin profiles, ring/LED feedback, simulator. Built while Shawn was away from his hardware:
+verified in a Linux sandbox only (engine tests 52 pass incl. ASan/UBSan, real engine behind the real UI in
+headless Chromium). NOT verified: macOS build, JUCE webview, physical MIDI port, rings on hardware, real
+plugin parameter names. First job when he's home: the "Home test" in docs/CONSOLE1.md, then fix in the
+order of its troubleshooting list. Treat the CC table as an assumption until the MIDI Monitor confirms it.
+
+# Studio launchpad branch (previous work)
+
+Read this first. Owner: Shawn (musician, combat veteran with TBI and executive dysfunction).
+His product goal: one calm dashboard that helps him finish songs. Suno export -> DAW (Logic / Luna / Ableton)
+-> rebuild with his own instruments -> mix -> master -> perform. Later, a quiet assistant that acts like a
+producer / mix engineer without nagging.
+
+## Branch and rules
+- Work on `studio-launchpad` (off `riffhouse-routine`). Do not touch `main`. Open a PR when asked.
+- Read `docs/STUDIO.md` (what exists, folders, design rules, planned order, known limits).
+- Shawn works best with small, digestible, sequential steps. Do one milestone at a time and report plainly.
+- UI must stay calm: no pop-ups, sounds, flashing, streaks or guilt. Assistant suggests, never changes a session without a click.
+- Never delete or overwrite his files. Templates are copied, never edited; imported originals go to Drop/Done.
+- Do not claim something works unless you ran it. Say what you could not test.
+
+## State (as of 2026-10-11)
+Built and pushed: Studio tab (template launcher, Suno Drop folder import, six song stages with checklists,
+rule-based next-step card with Quiet/Nudge/Coach, "I'm stuck").
+
+Verified in a Linux sandbox only:
+- `Source/StudioEngine.*` compiled against JUCE 8.0.4 core and run on fake data (zip import, session copy, JSON).
+- `addStudioFunctions` in `PluginEditor.cpp` syntax-checked against JUCE headers.
+- UI exercised in headless Chromium with a mock bridge. `node tools/test_studio_lattice.js` passes (17).
+
+NOT verified (do this first, on macOS):
+1. `./rebuild.sh` builds AU + VST3 + Standalone with the new files and BinaryData names
+   (`studio_js`, `studiolattice_js`, `studio_css`).
+2. Studio tab renders in the real JUCE webview and the `st*` native calls work.
+3. Add a real Logic `.logicx` template (a package) and a `.als`; confirm the copy opens in the right DAW.
+   Check the file picker can select packages, and that a folder-style template (Luna) copies correctly.
+4. Drop a real Suno Multitrack zip; confirm stems import (Suno exports are 32-bit/48 kHz WAV).
+5. The window is opened inside Logic as a plugin: confirm file picker and "open in default app" behave there;
+   the Standalone target is the intended home for the launchpad.
+
+## Next milestones (in order)
+1. Fix whatever step 1-5 above reveals.
+2. Local mix analysis from stems (reuse `ToneAnalyzer`): loudness, spectral balance, stereo width, masking. Numbers only.
+3. Optional advice layer: turns those numbers into 1-2 sentences. Off by default, user's own API key, never send audio.
+4. Attach per-stem chain suggestions (existing recommender) to the Mix steps.
+5. Setting knobs inside hosted plugins from a suggestion (hard; last).
+6. Auto-detect BPM / key on import.
+
+## Open questions for Shawn
+- Which templates and DAWs should be default buttons (Logic, Luna, Ableton)?
+- Does WAX load Suno Studio and keep a sign-in inside a DAW track? (Untested; he runs the test on his machine.)
+- Meaw:Chain / Meaw:Assist purchase planned for November sale; use it only as a comparison, not a dependency.

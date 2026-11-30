@@ -4,6 +4,11 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "ToneAnalyzer.h"
 #include "ToneRecommendation.h"
+#include "RiffHouseEngine.h"
+#include "VisualsEngine.h"
+#include "Console1Engine.h"
+#include "VoiceEngine.h"
+#include "FlipEngine.h"
 
 /**
  * Milestone 2: this processor hosts a bounded rack of third-party plugins in
@@ -78,7 +83,8 @@ public:
      */
     void loadPluginIntoSlot(int slotIndex,
                              const juce::PluginDescription& description,
-                             std::function<void(const juce::String& errorMessage)> onComplete);
+                             std::function<void(const juce::String& errorMessage)> onComplete,
+                             bool notifyController = true);
 
     void unloadSlot(int slotIndex);
 
@@ -93,6 +99,16 @@ public:
      * processBlock - separate from Logic's own insert-level bypass.
      */
     juce::AudioParameterBool* getSlotBypassParameter(int slotIndex) const;
+
+    /**
+     * One per slot, also declared at construction, default on. Whether this
+     * slot receives the host's incoming MIDI (a MIDI keyboard, a MIDI guitar
+     * controller, anything the DAW routes to this track) in processBlock.
+     * Independent of Voice's own generated notes - see processBlock. Lets
+     * several slots play together off one external MIDI controller, or just
+     * one, without the rest reacting to notes meant for someone else.
+     */
+    juce::AudioParameterBool* getSlotMidiEnabledParameter(int slotIndex) const;
 
     // --- Tone capture + axis-based recommendation (record what's coming in,
     // then suggest a chain the same way the web app's prompt matcher would -
@@ -116,7 +132,40 @@ public:
         std::function<void(std::vector<GHSToneRecommendation::SuggestedStage> stages,
                             juce::String nearestVibeLabel)> onComplete);
 
+public:
+    /** Riff House practice engine (live pitch/MIDI, capture, charts, backing). */
+    RiffHouse::Engine& getRiffHouse() { return riffHouse; }
+
+    /** Visuals engine (band energy, onset/beat, MIDI scene-switch learn). */
+    Visuals::Engine& getVisuals() { return visuals; }
+    juce::AudioParameterFloat* getVisualIntensityParameter() const { return visualIntensityParam; }
+    juce::AudioParameterChoice* getVisualPaletteParameter() const { return visualPaletteParam; }
+    juce::AudioParameterChoice* getVisualSceneParameter() const { return visualSceneParam; }
+
+    /** Console 1 / hardware controller mapping onto hosted plugins (see Console1Engine.h). */
+    Console1::Engine& getConsole1() { return *console1; }
+
+    /** Voice-to-MIDI (see VoiceEngine.h): sings/hums drive one chosen Rack slot's instrument. */
+    Voice::Engine& getVoice() { return voice; }
+    juce::AudioParameterBool* getVoiceEnabledParameter() const { return voiceEnabledParam; }
+    juce::AudioParameterFloat* getVoiceSensitivityParameter() const { return voiceSensitivityParam; }
+
+    /** Flip: rule-based sample flipping (see FlipEngine.h). No host parameters - a scratch/export tool. */
+    Flip::Engine& getFlip() { return flip; }
+
 private:
+    RiffHouse::Engine riffHouse;
+    Visuals::Engine visuals;
+    juce::AudioParameterFloat* visualIntensityParam = nullptr;
+    juce::AudioParameterChoice* visualPaletteParam = nullptr;
+    juce::AudioParameterChoice* visualSceneParam = nullptr;
+
+    Voice::Engine voice;
+    juce::AudioParameterBool* voiceEnabledParam = nullptr;
+    juce::AudioParameterFloat* voiceSensitivityParam = nullptr;
+
+    Flip::Engine flip;
+
     /** Same shape used by getStateInformation and by named presets - built once, serialized two ways. */
     juce::ValueTree chainStateToValueTree();
 
@@ -127,6 +176,7 @@ private:
     {
         std::unique_ptr<juce::AudioPluginInstance> plugin;
         juce::AudioParameterBool* bypassParam = nullptr; // owned by the AudioProcessor parameter list
+        juce::AudioParameterBool* midiEnabledParam = nullptr; // likewise
         juce::MemoryBlock pendingState;
     };
 
@@ -136,6 +186,9 @@ private:
     std::array<ChainSlot, maxChainSlots> chain;
 
     GHSToneAnalyzer::Recorder toneRecorder;
+
+    // Declared after `chain` so it's destroyed first (its timer reads the slots).
+    std::unique_ptr<Console1::Engine> console1;
 
     double currentSampleRate = 44100.0;
     int currentBlockSize = 512;
