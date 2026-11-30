@@ -8,6 +8,7 @@
 #include "VisualsEngine.h"
 #include "Console1Engine.h"
 #include "VoiceEngine.h"
+#include "FlipEngine.h"
 
 /**
  * Milestone 2: this processor hosts a bounded rack of third-party plugins in
@@ -149,6 +150,9 @@ public:
     juce::AudioParameterBool* getVoiceEnabledParameter() const { return voiceEnabledParam; }
     juce::AudioParameterFloat* getVoiceSensitivityParameter() const { return voiceSensitivityParam; }
 
+    /** Flip: rule-based sample flipping (see FlipEngine.h). No host parameters - a scratch/export tool. */
+    Flip::Engine& getFlip() { return flip; }
+
 private:
     RiffHouse::Engine riffHouse;
     Visuals::Engine visuals;
@@ -159,6 +163,8 @@ private:
     Voice::Engine voice;
     juce::AudioParameterBool* voiceEnabledParam = nullptr;
     juce::AudioParameterFloat* voiceSensitivityParam = nullptr;
+
+    Flip::Engine flip;
 
     /** Same shape used by getStateInformation and by named presets - built once, serialized two ways. */
     juce::ValueTree chainStateToValueTree();

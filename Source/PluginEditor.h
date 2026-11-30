@@ -70,6 +70,18 @@ private:
     void handleVcSetParam(const juce::Array<juce::var>& args);
     void handleVcSetTargetSlot(const juce::Array<juce::var>& args);
 
+    void handleFlLoadFile(juce::WebBrowserComponent::NativeFunctionCompletion completion);
+    void handleFlPress(const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion);
+    void handleFlTurn(const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion);
+    void handleFlReverse(juce::WebBrowserComponent::NativeFunctionCompletion completion);
+    void handleFlSetPitch(const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion);
+    void handleFlSetFilter(const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion);
+    void handleFlBack(juce::WebBrowserComponent::NativeFunctionCompletion completion);
+    void handleFlHeart(juce::WebBrowserComponent::NativeFunctionCompletion completion);
+    void handleFlUnheart(const juce::Array<juce::var>& args);
+    void handleFlLoadFromTray(const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion);
+    void handleFlExport(juce::WebBrowserComponent::NativeFunctionCompletion completion);
+
     const juce::PluginDescription* findKnownPluginByIdentifier(const juce::String& identifier);
     void emitToast(const juce::String& text, const juce::String& tone = "info");
 
@@ -134,6 +146,7 @@ private:
 
     std::unique_ptr<juce::FileChooser> recipeFileChooser;
     std::unique_ptr<juce::FileChooser> vocalChainFileChooser;
+    std::unique_ptr<juce::FileChooser> flipFileChooser;
     std::unique_ptr<juce::FileChooser> riffFileChooser;
     std::unique_ptr<juce::FileChooser> studioFileChooser;
     int toneTickDivider = 0;
@@ -143,6 +156,7 @@ private:
     juce::WebBrowserComponent::Options& addVisualsFunctions(juce::WebBrowserComponent::Options& options);
     juce::WebBrowserComponent::Options& addConsole1Functions(juce::WebBrowserComponent::Options& options);
     juce::WebBrowserComponent::Options& addVoiceFunctions(juce::WebBrowserComponent::Options& options);
+    juce::WebBrowserComponent::Options& addFlipFunctions(juce::WebBrowserComponent::Options& options);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GHSFXCompanionEditor)
 };

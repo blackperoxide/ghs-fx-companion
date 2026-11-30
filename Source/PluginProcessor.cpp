@@ -74,6 +74,7 @@ void GHSFXCompanionProcessor::prepareToPlay(double sampleRate, int samplesPerBlo
     riffHouse.prepare(sampleRate, samplesPerBlock);
     visuals.prepare(sampleRate, samplesPerBlock);
     voice.prepare(sampleRate, samplesPerBlock, maxChainSlots);
+    flip.prepare(sampleRate);
 
     for (auto& slot : chain)
     {
@@ -173,6 +174,9 @@ void GHSFXCompanionProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
 
     // Backing track for Riff House goes in after the rack, so it never colours the tone.
     riffHouse.renderBacking(buffer);
+
+    // Flip's preview playback, same additive spot as the Riff House backing track.
+    flip.renderPreview(buffer);
 
     // Visuals reacts to the final signal actually heard (post-rack, post-backing),
     // not the dry input toneRecorder/riffHouse characterize above.

@@ -1,0 +1,80 @@
+/* ============================================================
+   Launchpad - Flip pane (rule-based sample flipping) and, later,
+   a Chords pane. Reuses the base palette from style.css, same
+   scale as visuals.css/voice.css.
+   ============================================================ */
+
+#flRoot {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 14px;
+  gap: 12px;
+}
+
+.fl-subnav { display: flex; gap: 6px; flex: 0 0 auto; }
+.fl-subnav button {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--bg-elev-2);
+  color: var(--text-dim);
+  border-radius: var(--radius-sm);
+  padding: 7px 13px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 120ms var(--ease), color 120ms var(--ease), border-color 120ms var(--ease);
+}
+.fl-subnav button:hover:not(:disabled) { color: var(--text); }
+.fl-subnav button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.fl-subnav button:disabled { opacity: 0.4; cursor: default; }
+
+.fl-pane { display: none; flex: 1 1 auto; min-height: 0; flex-direction: column; gap: 12px; overflow-y: auto; }
+.fl-pane.on { display: flex; }
+
+.fl-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  flex: 0 0 auto;
+}
+.fl-row label { font-size: 11.5px; color: var(--text-dim); display: flex; align-items: center; gap: 6px; }
+.fl-row input[type="range"] { width: 110px; }
+.fl-spacer { flex: 1 1 auto; }
+
+.fl-profiles { display: flex; gap: 8px; flex: 0 0 auto; }
+.fl-profile-btn.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+
+.fl-flip-btn {
+  align-self: flex-start;
+  font-size: 16px;
+  font-weight: 700;
+  padding: 14px 36px;
+  letter-spacing: 0.04em;
+}
+
+.fl-btn-group { display: flex; gap: 6px; }
+
+.fl-tray {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: 0 0 auto;
+  min-height: 34px;
+  align-items: center;
+}
+.fl-tray-slot {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--bg-elev-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 2px;
+}

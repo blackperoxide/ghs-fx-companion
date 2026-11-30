@@ -127,6 +127,7 @@ GHSFXCompanionEditor::GHSFXCompanionEditor(GHSFXCompanionProcessor& p)
     addVisualsFunctions(options);
     addConsole1Functions(options);
     addVoiceFunctions(options);
+    addFlipFunctions(options);
 
     webView = std::make_unique<SinglePageBrowser>(options);
     addAndMakeVisible(*webView);
@@ -171,6 +172,7 @@ void GHSFXCompanionEditor::timerCallback()
     webView->emitEventIfBrowserIsVisible("vzLive", ghsProcessor.getVisuals().getLiveState());
     webView->emitEventIfBrowserIsVisible("c1Live", ghsProcessor.getConsole1().getLiveState());
     webView->emitEventIfBrowserIsVisible("voiceLive", ghsProcessor.getVoice().getLiveState());
+    webView->emitEventIfBrowserIsVisible("flipLive", ghsProcessor.getFlip().getLiveState());
 
     if (!ghsProcessor.isCapturingTone() || ++toneTickDivider % 6 != 0)
         return;
@@ -220,6 +222,10 @@ std::optional<juce::WebBrowserComponent::Resource> GHSFXCompanionEditor::getReso
         return makeResource(BinaryData::voice_js, BinaryData::voice_jsSize, "text/javascript");
     if (path == "voice.css")
         return makeResource(BinaryData::voice_css, BinaryData::voice_cssSize, "text/css");
+    if (path == "launchpad.js")
+        return makeResource(BinaryData::launchpad_js, BinaryData::launchpad_jsSize, "text/javascript");
+    if (path == "launchpad.css")
+        return makeResource(BinaryData::launchpad_css, BinaryData::launchpad_cssSize, "text/css");
 
     return std::nullopt;
 }
@@ -957,4 +963,127 @@ void GHSFXCompanionEditor::handleVcSetTargetSlot(const juce::Array<juce::var>& a
 {
     if (args.size() < 1) return;
     ghsProcessor.getVoice().setTargetSlot((int) args[0]);
+}
+
+// ============================== Flip ========================================
+
+juce::WebBrowserComponent::Options& GHSFXCompanionEditor::addFlipFunctions(juce::WebBrowserComponent::Options& options)
+{
+    using Args = const juce::Array<juce::var>&;
+    using Done = juce::WebBrowserComponent::NativeFunctionCompletion;
+
+    options = options
+        .withNativeFunction("flGetState", [this](Args, Done done) { done(ghsProcessor.getFlip().getLiveState()); })
+        .withNativeFunction("flLoadFile", [this](Args, Done done) { handleFlLoadFile(done); })
+        .withNativeFunction("flPress", [this](Args a, Done done) { handleFlPress(a, done); })
+        .withNativeFunction("flTurn", [this](Args a, Done done) { handleFlTurn(a, done); })
+        .withNativeFunction("flReverse", [this](Args, Done done) { handleFlReverse(done); })
+        .withNativeFunction("flSetPitch", [this](Args a, Done done) { handleFlSetPitch(a, done); })
+        .withNativeFunction("flSetFilter", [this](Args a, Done done) { handleFlSetFilter(a, done); })
+        .withNativeFunction("flBack", [this](Args, Done done) { handleFlBack(done); })
+        .withNativeFunction("flHeart", [this](Args, Done done) { handleFlHeart(done); })
+        .withNativeFunction("flUnheart", [this](Args a, Done done) { handleFlUnheart(a); done({}); })
+        .withNativeFunction("flLoadFromTray", [this](Args a, Done done) { handleFlLoadFromTray(a, done); })
+        .withNativeFunction("flPlay", [this](Args, Done done) { ghsProcessor.getFlip().setPlaying(true); done({}); })
+        .withNativeFunction("flStop", [this](Args, Done done) { ghsProcessor.getFlip().setPlaying(false); done({}); })
+        .withNativeFunction("flExport", [this](Args, Done done) { handleFlExport(done); });
+    return options;
+}
+
+void GHSFXCompanionEditor::handleFlLoadFile(juce::WebBrowserComponent::NativeFunctionCompletion completion)
+{
+    flipFileChooser = std::make_unique<juce::FileChooser>(
+        "Load audio to flip", juce::File(), "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.m4a;*.ogg");
+
+    flipFileChooser->launchAsync(
+        juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+        [this, completion](const juce::FileChooser& fc)
+        {
+            auto file = fc.getResult();
+            if (!file.existsAsFile())
+            {
+                completion({});
+                return;
+            }
+
+            ghsProcessor.getFlip().loadFile(file, [this, completion, fileName = file.getFileName()](bool ok, double lengthSeconds)
+            {
+                if (!ok)
+                {
+                    emitToast("Couldn't read \"" + fileName + "\" as audio.", "error");
+                    completion({});
+                    return;
+                }
+                juce::ignoreUnused(lengthSeconds);
+                completion(ghsProcessor.getFlip().getLiveState());
+            });
+        });
+}
+
+void GHSFXCompanionEditor::handleFlPress(const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion)
+{
+    const auto profileId = args.size() > 0 ? args[0].toString() : juce::String("bounce");
+    ghsProcessor.getFlip().flip(profileId, [this, completion] { completion(ghsProcessor.getFlip().getLiveState()); });
+}
+
+void GHSFXCompanionEditor::handleFlTurn(const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion)
+{
+    const auto point = args.size() > 0 ? args[0].toString() : juce::String("half");
+    ghsProcessor.getFlip().turn(point, [this, completion] { completion(ghsProcessor.getFlip().getLiveState()); });
+}
+
+void GHSFXCompanionEditor::handleFlReverse(juce::WebBrowserComponent::NativeFunctionCompletion completion)
+{
+    ghsProcessor.getFlip().reverse([this, completion] { completion(ghsProcessor.getFlip().getLiveState()); });
+}
+
+void GHSFXCompanionEditor::handleFlSetPitch(const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion)
+{
+    const float semis = args.size() > 0 ? (float) (double) args[0] : 0.0f;
+    ghsProcessor.getFlip().setPitchSemitones(semis, [this, completion] { completion(ghsProcessor.getFlip().getLiveState()); });
+}
+
+void GHSFXCompanionEditor::handleFlSetFilter(const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion)
+{
+    const auto type = args.size() > 0 ? args[0].toString() : juce::String("none");
+    const float cutoff = args.size() > 1 ? (float) (double) args[1] : 2000.0f;
+    ghsProcessor.getFlip().setFilter(type, cutoff, [this, completion] { completion(ghsProcessor.getFlip().getLiveState()); });
+}
+
+void GHSFXCompanionEditor::handleFlBack(juce::WebBrowserComponent::NativeFunctionCompletion completion)
+{
+    ghsProcessor.getFlip().back([this, completion] { completion(ghsProcessor.getFlip().getLiveState()); });
+}
+
+void GHSFXCompanionEditor::handleFlHeart(juce::WebBrowserComponent::NativeFunctionCompletion completion)
+{
+    ghsProcessor.getFlip().heartCurrent();
+    completion({});
+}
+
+void GHSFXCompanionEditor::handleFlUnheart(const juce::Array<juce::var>& args)
+{
+    if (args.size() < 1) return;
+    ghsProcessor.getFlip().unheart((int) args[0]);
+}
+
+void GHSFXCompanionEditor::handleFlLoadFromTray(const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion)
+{
+    const int index = args.size() > 0 ? (int) args[0] : -1;
+    ghsProcessor.getFlip().loadFromTray(index, [this, completion] { completion(ghsProcessor.getFlip().getLiveState()); });
+}
+
+void GHSFXCompanionEditor::handleFlExport(juce::WebBrowserComponent::NativeFunctionCompletion completion)
+{
+    ghsProcessor.getFlip().exportCurrent([this, completion](juce::File file)
+    {
+        if (file == juce::File())
+        {
+            emitToast("Nothing to export yet.", "error");
+            completion({});
+            return;
+        }
+        emitToast("Exported \"" + file.getFileName() + "\".", "info");
+        completion(juce::var(file.getFullPathName()));
+    });
 }

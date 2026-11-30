@@ -1,0 +1,118 @@
+#pragma once
+
+#include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_audio_formats/juce_audio_formats.h>
+#include <juce_events/juce_events.h>
+#include <atomic>
+#include <vector>
+
+/**
+ * Flip: rule-based sample flipping on a user's own loaded audio - load a
+ * file, press FLIP for a chopped/reordered/reversed/pitched variation, keep
+ * favorites in a tray, export a keeper. No generative AI, no ML - four fixed
+ * profiles (Bounce/Roll/Drift/Space) driving one deterministic (seeded)
+ * chop/resequence routine, inspired by Looplair's Flip / oneplugin.ai's
+ * FLIPSHIT.
+ *
+ * Message-thread only except renderPreview() - unlike RiffHouse/Visuals/
+ * Voice, Flip never analyses live input, so there is no background analysis
+ * thread. Mutating operations (load/flip/turn/reverse/pitch/filter) run on a
+ * single-thread job pool so a long file never freezes the UI; they all touch
+ * `original`/`current`/`history`/`tray` only from that one background
+ * thread, so those need no locking among themselves - only `current` is
+ * shared with the audio thread (renderPreview), guarded the same way
+ * RiffHouse::Engine::renderBacking guards its own playback buffer.
+ */
+namespace Flip
+{
+    struct Profile
+    {
+        juce::String id, name;
+        float minChopMs, maxChopMs;   // chop length range
+        float reverseProb;            // 0..1, chance a given chop is reversed
+        float pitchJitterSemis;       // +/- range a chop's pitch is jittered within
+        float gapProb;                // 0..1, chance a short silence is inserted before a chop
+    };
+
+    const std::vector<Profile>& profiles();
+
+    class Engine
+    {
+    public:
+        Engine();
+        ~Engine();
+
+        void prepare(double hostSampleRate) noexcept;
+
+        void loadFile(const juce::File& file, std::function<void(bool ok, double lengthSeconds)> onDone);
+
+        /** All of these run on the background job pool; onDone (optional) is
+            called back on the message thread once the new `current` is ready. */
+        void flip(const juce::String& profileId, std::function<void()> onDone = nullptr);
+        void turn(const juce::String& rerollPoint, std::function<void()> onDone = nullptr); // "half" | "end" | "lastBar"
+        void reverse(std::function<void()> onDone = nullptr);
+        void setPitchSemitones(float semitones, std::function<void()> onDone = nullptr); // -7..7, tempo fixed
+        void setFilter(const juce::String& type, float cutoffHz, std::function<void()> onDone = nullptr); // "none" | "lowpass" | "highpass"
+        void back(std::function<void()> onDone = nullptr);
+
+        void heartCurrent();
+        void unheart(int trayIndex);
+        void loadFromTray(int trayIndex, std::function<void()> onDone = nullptr);
+
+        /** Audio thread. Call where RiffHouse::Engine::renderBacking is
+            called, after the rack. Additive mix, never blocks (try-lock). */
+        void renderPreview(juce::AudioBuffer<float>& buffer) noexcept;
+        void setPlaying(bool shouldPlay) noexcept;
+
+        void exportCurrent(std::function<void(juce::File)> onDone);
+
+        /** Message thread, ~30 Hz. */
+        juce::var getLiveState();
+
+    private:
+        /** Builds a new currentBase by chopping/reordering `original`. */
+        juce::AudioBuffer<float> buildFlip(const Profile& profile, juce::int64 seed) const;
+        /** Pitch-shift (RiffHouse::timeStretch + resample) and filter, in place. */
+        void applyFilterAndPitch(juce::AudioBuffer<float>& inOut) const;
+        void pushBaseToHistory();
+        /** Re-renders `current` (the audible, audio-thread-shared buffer) from
+            currentBase + the current pitch/filter settings. Call after any
+            change to currentBase, pitchSemitones, filterType, or filterCutoffHz. */
+        void recomputeCurrentFromBase();
+
+        juce::AudioFormatManager formats;
+        juce::ThreadPool pool { 1 };
+
+        double hostSampleRate = 44100.0;
+
+        // Background-thread-owned (see class comment) except where noted.
+        juce::AudioBuffer<float> original;
+        std::atomic<double> originalSampleRate { 44100.0 }; // written once per loadFile; read from getLiveState too
+        juce::AudioBuffer<float> currentBase; // the chopped/reordered result, before pitch/filter
+        juce::String loadedFileName;
+        juce::String currentProfileId { "bounce" };
+        float pitchSemitones = 0.0f;
+        juce::String filterType { "none" };
+        float filterCutoffHz = 2000.0f;
+        juce::int64 pressCount = 0;
+
+        std::vector<juce::AudioBuffer<float>> history; // most recent last, capped at 8
+        std::vector<juce::AudioBuffer<float>> tray;     // hearted flips, capped at 8
+
+        // Guards loadedFileName/currentProfileId/pitchSemitones/filterType/
+        // filterCutoffHz/tray/history - written only from the single
+        // background pool thread, read from the message thread by
+        // getLiveState(). Not audio-thread-critical, so a plain blocking
+        // lock (not the SpinLock below) is fine on both sides.
+        juce::CriticalSection metaLock;
+
+        // Shared with the audio thread.
+        juce::SpinLock currentLock;
+        juce::AudioBuffer<float> current;
+        std::atomic<bool> playing { false };
+        std::atomic<juce::int64> playPos { 0 };
+        std::atomic<float> gain { 0.9f };
+
+        JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Engine)
+    };
+}

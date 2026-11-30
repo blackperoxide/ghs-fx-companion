@@ -70,6 +70,7 @@
       { nav: "navVisuals", view: "view-visuals" },
       { nav: "navConsole1", view: "view-console1" },
       { nav: "navVoice", view: "view-voice" },
+      { nav: "navLaunchpad", view: "view-launchpad" },
     ];
     function show(viewId) {
       tabs.forEach((t) => {
@@ -81,6 +82,7 @@
       if (viewId === "view-visuals" && window.VZ) requestAnimationFrame(window.VZ.resize);
       if (viewId === "view-console1" && window.C1) window.C1.onShow();
       if (viewId === "view-voice" && window.VC) window.VC.onShow();
+      if (viewId === "view-launchpad" && window.FL) window.FL.onShow();
     }
     tabs.forEach((t) => document.getElementById(t.nav).addEventListener("click", () => show(t.view)));
   }

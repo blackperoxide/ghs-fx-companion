@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="visuals.css" />
 <link rel="stylesheet" href="console1.css" />
 <link rel="stylesheet" href="voice.css" />
+<link rel="stylesheet" href="launchpad.css" />
 </head>
 <body>
 <div id="app">
@@ -28,6 +29,7 @@
         <button id="navVisuals" class="view-switch-btn">Visuals</button>
         <button id="navConsole1" class="view-switch-btn">Console 1</button>
         <button id="navVoice" class="view-switch-btn">Voice</button>
+        <button id="navLaunchpad" class="view-switch-btn">Launchpad</button>
       </nav>
       <button id="recordBtn" class="btn btn-record">
         <span class="rec-dot"></span>
@@ -90,6 +92,10 @@
     <div id="vcRoot"></div>
   </div>
 
+  <div id="view-launchpad" class="view">
+    <div id="flRoot"></div>
+  </div>
+
 </div>
 
 <div id="modalRoot"></div>
@@ -103,5 +109,6 @@
 <script src="console1-automap.js"></script>
 <script src="console1.js"></script>
 <script src="voice.js"></script>
+<script src="launchpad.js"></script>
 </body>
 </html>
