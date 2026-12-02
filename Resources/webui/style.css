@@ -306,6 +306,32 @@ html, body {
 
 .slot-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
 
+/* Parallel lanes: a colored left edge per lane (the list stays flat), plus a
+   mix bar at the top of the rack while any lane is in use. */
+:root { --lane-a: #5ec8b8; --lane-b: #e0a458; --lane-c: #b48ce0; }
+.slot-card.lane-1 { border-left: 3px solid var(--lane-a); }
+.slot-card.lane-2 { border-left: 3px solid var(--lane-b); }
+.slot-card.lane-3 { border-left: 3px solid var(--lane-c); }
+.lane-select { padding: 4px 6px; max-width: 72px; }
+
+.parallel-mix {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--border-strong);
+  background: var(--bg-elev-2);
+}
+.parallel-mix-title { font-size: 11px; font-weight: 700; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.05em; }
+.parallel-fader { display: flex; align-items: center; gap: 6px; font-size: 11.5px; padding-left: 6px; border-left: 3px solid var(--border-strong); }
+.parallel-fader input[type="range"] { width: 90px; }
+.parallel-fader.lane-1 { border-left-color: var(--lane-a); }
+.parallel-fader.lane-2 { border-left-color: var(--lane-b); }
+.parallel-fader.lane-3 { border-left-color: var(--lane-c); }
+.parallel-db { min-width: 46px; text-align: right; font-variant-numeric: tabular-nums; }
+
 .switch-group { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .switch-caption { line-height: 1; }
 

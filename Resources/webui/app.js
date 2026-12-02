@@ -161,7 +161,10 @@ const state = {
   captureSeconds: 0,
   searchResults: [],
   justLoadedSlot: -1,
+  parallel: { laneGains: [0, 0, 0], dry: -60 },
 };
+
+const LANE_NAMES = ["Series", "Lane A", "Lane B", "Lane C"];
 
 async function refreshState() {
   const s = await callNative("getState");
@@ -270,12 +273,67 @@ async function loadIntoFirstEmptySlot(identifier) {
 const slotListEl = document.getElementById("slotList");
 let dragSlotIndex = -1;
 
+// Shown only while at least one loaded slot is in a lane: a level for each lane
+// in use, plus the dry (untouched) signal blended back in.
+function renderParallelMix() {
+  const usedLanes = new Set(state.slots.filter((s) => s.name && s.lane > 0).map((s) => s.lane));
+  if (usedLanes.size === 0) return null;
+
+  const bar = document.createElement("div");
+  bar.className = "parallel-mix";
+
+  const title = document.createElement("span");
+  title.className = "parallel-mix-title";
+  title.textContent = "Parallel mix";
+  title.title = "Lanes run side by side from the first lane slot's position, then mix back here. Series slots after that point run after the mix.";
+  bar.appendChild(title);
+
+  const addFader = (label, laneClass, value, min, onInput) => {
+    const wrap = document.createElement("label");
+    wrap.className = "parallel-fader " + laneClass;
+    const name = document.createElement("span");
+    name.textContent = label;
+    const input = document.createElement("input");
+    input.type = "range";
+    input.min = String(min);
+    input.max = "6";
+    input.step = "0.5";
+    input.value = String(value);
+    const readout = document.createElement("span");
+    readout.className = "muted small parallel-db";
+    const show = (v) => { readout.textContent = v <= -60 ? "off" : (v > 0 ? "+" : "") + Number(v).toFixed(1) + " dB"; };
+    show(value);
+    input.addEventListener("input", () => { const v = parseFloat(input.value); show(v); onInput(v); });
+    wrap.appendChild(name);
+    wrap.appendChild(input);
+    wrap.appendChild(readout);
+    bar.appendChild(wrap);
+  };
+
+  addFader("Dry", "lane-dry", state.parallel.dry, -60, (v) => {
+    state.parallel.dry = v;
+    callNative("setParallelDry", v);
+  });
+  [1, 2, 3].filter((lane) => usedLanes.has(lane)).forEach((lane) => {
+    addFader(LANE_NAMES[lane].replace("Lane ", ""), "lane-" + lane, state.parallel.laneGains[lane - 1], -24, (v) => {
+      state.parallel.laneGains[lane - 1] = v;
+      callNative("setLaneGain", lane - 1, v);
+    });
+  });
+
+  return bar;
+}
+
 function renderSlots() {
   slotListEl.innerHTML = "";
 
+  const mix = renderParallelMix();
+  if (mix) slotListEl.appendChild(mix);
+
   for (const slot of state.slots) {
     const card = document.createElement("div");
-    card.className = "slot-card" + (slot.name ? " filled" : "") + (slot.bypassed ? " bypassed" : "");
+    card.className = "slot-card" + (slot.name ? " filled" : "") + (slot.bypassed ? " bypassed" : "")
+      + (slot.name && slot.lane > 0 ? " lane-" + slot.lane : "");
     if (slot.index === state.justLoadedSlot) card.classList.add("just-loaded");
     card.dataset.index = String(slot.index);
 
@@ -364,9 +422,26 @@ function renderSlots() {
     msGroup.appendChild(msCaption);
     msGroup.appendChild(msLabel);
 
+    const laneSelect = document.createElement("select");
+    laneSelect.className = "select lane-select";
+    laneSelect.title = "Series runs in the normal chain. Lanes A/B/C run side by side and mix back (levels at the top of the rack).";
+    laneSelect.disabled = !slot.name;
+    LANE_NAMES.forEach((name, i) => {
+      const opt = document.createElement("option");
+      opt.value = String(i);
+      opt.textContent = i === 0 ? "Series" : name.replace("Lane ", "");
+      laneSelect.appendChild(opt);
+    });
+    laneSelect.value = String(slot.lane || 0);
+    laneSelect.addEventListener("change", async () => {
+      await callNative("setSlotLane", slot.index, parseInt(laneSelect.value, 10));
+      await refreshState();
+    });
+
     const editBtn = iconButton("✎", "Open plugin editor", !slot.name, () => callNative("openHostedEditor", slot.index));
     const removeBtn = iconButton("✕", "Remove", !slot.name, () => unloadSlot(slot.index), true);
 
+    actions.appendChild(laneSelect);
     actions.appendChild(midiGroup);
     actions.appendChild(bypassGroup);
     actions.appendChild(msGroup);

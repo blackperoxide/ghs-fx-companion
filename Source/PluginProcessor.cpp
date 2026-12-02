@@ -72,7 +72,27 @@ GHSFXCompanionProcessor::GHSFXCompanionProcessor()
             false);
         addParameter(midSideParam);
         chain[(size_t) i].midSideParam = midSideParam;
+
+        auto* laneParam = new juce::AudioParameterChoice(
+            { "slotLane" + juce::String(i), 1 },
+            "Slot " + juce::String(i + 1) + " Lane",
+            juce::StringArray { "Series", "Lane A", "Lane B", "Lane C" },
+            0);
+        addParameter(laneParam);
+        chain[(size_t) i].laneParam = laneParam;
     }
+
+    for (int lane = 0; lane < maxParallelLanes; ++lane)
+    {
+        const auto letter = juce::String::charToString((juce::juce_wchar) ('A' + lane));
+        addParameter(laneGainParams[(size_t) lane] = new juce::AudioParameterFloat(
+            { "laneGain" + letter, 1 }, "Lane " + letter + " Level",
+            juce::NormalisableRange<float>(-24.0f, 6.0f, 0.1f), 0.0f));
+    }
+    // -60 dB = off. Lets a parallel setup blend the untouched signal back in.
+    addParameter(parallelDryParam = new juce::AudioParameterFloat(
+        { "parallelDry", 1 }, "Parallel Dry Level",
+        juce::NormalisableRange<float>(-60.0f, 6.0f, 0.1f), -60.0f));
 
     addParameter(visualIntensityParam = new juce::AudioParameterFloat(
         { "visualIntensity", 1 }, "Visual Intensity", 0.0f, 1.0f, 0.8f));
@@ -111,6 +131,15 @@ void GHSFXCompanionProcessor::prepareToPlay(double sampleRate, int samplesPerBlo
     visuals.prepare(sampleRate, samplesPerBlock);
     voice.prepare(sampleRate, samplesPerBlock, maxChainSlots);
     flip.prepare(sampleRate);
+
+    // Parallel-lane scratch buffers and alignment delays, allocated here so the
+    // audio thread never has to (up to 1 s of per-lane latency difference).
+    const int laneChannels = juce::jmax(2, getTotalNumInputChannels(), getTotalNumOutputChannels());
+    parallelInput.setSize(laneChannels, samplesPerBlock);
+    laneWork.setSize(laneChannels, samplesPerBlock);
+    laneMix.setSize(laneChannels, samplesPerBlock);
+    for (auto& d : laneDelays)
+        d.prepare(laneChannels, juce::jmax(1, (int) sampleRate));
 
     for (auto& slot : chain)
     {
@@ -164,50 +193,32 @@ void GHSFXCompanionProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     voice.drainPendingMidiInto(voiceMidi);
     const int voiceTarget = voice.getTargetSlot();
 
-    // Same audio buffer threaded through every non-empty, non-bypassed slot in
-    // order - that's the whole chain. Empty slots and bypassed slots are
-    // transparent. Each slot's own "MIDI" toggle decides whether it sees the
-    // host's incoming MIDI (a MIDI keyboard, a MIDI guitar controller, anything
-    // the DAW routes to this track) - on by default, so several slots can play
-    // together off one external controller, or just one if the rest are
-    // turned off. The slot Voice targets also gets Voice's own generated notes
-    // merged in, regardless of that toggle - Voice's notes aren't host MIDI.
-    for (int i = 0; i < maxChainSlots; ++i)
+    // The chain. With no lane-tagged slot loaded it's the plain series rack:
+    // one buffer threaded through every slot in order. Otherwise the parallel
+    // block starts where the first lane-tagged slot sits (see processParallelLanes),
+    // and Series slots after that point run once the lanes are mixed back.
+    int splitAt = -1;
+    for (int i = 0; i < maxChainSlots && splitAt < 0; ++i)
+        if (chain[(size_t) i].plugin != nullptr && chain[(size_t) i].laneParam->getIndex() > 0)
+            splitAt = i;
+
+    if (splitAt < 0)
     {
-        auto& slot = chain[(size_t) i];
-        if (slot.plugin == nullptr || slot.bypassParam->get())
-            continue;
+        for (auto& d : laneDelays)
+            d.active = false;
+        for (int i = 0; i < maxChainSlots; ++i)
+            processSlot(i, buffer, midiMessages, voiceMidi, voiceTarget);
+    }
+    else
+    {
+        for (int i = 0; i < splitAt; ++i)
+            processSlot(i, buffer, midiMessages, voiceMidi, voiceTarget);
 
-        const bool wantsHostMidi = slot.midiEnabledParam->get();
-        const bool isVoiceTarget = (i == voiceTarget && voiceMidi.getNumEvents() > 0);
-        const bool wantsMidSide = slot.midSideParam->get() && buffer.getNumChannels() == 2;
+        processParallelLanes(buffer, midiMessages, voiceMidi, voiceTarget);
 
-        if (wantsMidSide)
-            encodeMidSide(buffer);
-
-        if (wantsHostMidi && isVoiceTarget)
-        {
-            juce::MidiBuffer merged;
-            merged.addEvents(midiMessages, 0, buffer.getNumSamples(), 0);
-            merged.addEvents(voiceMidi, 0, buffer.getNumSamples(), 0);
-            slot.plugin->processBlock(buffer, merged);
-        }
-        else if (wantsHostMidi)
-        {
-            slot.plugin->processBlock(buffer, midiMessages);
-        }
-        else if (isVoiceTarget)
-        {
-            slot.plugin->processBlock(buffer, voiceMidi);
-        }
-        else
-        {
-            juce::MidiBuffer none;
-            slot.plugin->processBlock(buffer, none);
-        }
-
-        if (wantsMidSide)
-            decodeMidSide(buffer);
+        for (int i = splitAt; i < maxChainSlots; ++i)
+            if (chain[(size_t) i].laneParam->getIndex() == 0)
+                processSlot(i, buffer, midiMessages, voiceMidi, voiceTarget);
     }
 
     // Monitoring through Apollo Console (Unison / zero latency)? Then the DAW must not
@@ -229,6 +240,162 @@ void GHSFXCompanionProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
             visuals.setTransportInfo(pos->getIsPlaying(), pos->getBpm().orFallback(120.0), pos->getPpqPosition().orFallback(0.0));
     }
     visuals.processInput(buffer, midiMessages);
+}
+
+// Empty and bypassed slots are transparent. Each slot's own "MIDI" toggle
+// decides whether it sees the host's incoming MIDI (a MIDI keyboard, a MIDI
+// guitar controller, anything the DAW routes to this track) - on by default,
+// so several slots can play together off one external controller. The slot
+// Voice targets also gets Voice's own generated notes merged in, regardless of
+// that toggle - Voice's notes aren't host MIDI.
+void GHSFXCompanionProcessor::processSlot(int index, juce::AudioBuffer<float>& audio, juce::MidiBuffer& hostMidi,
+                                          juce::MidiBuffer& voiceMidi, int voiceTarget)
+{
+    auto& slot = chain[(size_t) index];
+    if (slot.plugin == nullptr || slot.bypassParam->get())
+        return;
+
+    const bool wantsHostMidi = slot.midiEnabledParam->get();
+    const bool isVoiceTarget = (index == voiceTarget && voiceMidi.getNumEvents() > 0);
+    const bool wantsMidSide = slot.midSideParam->get() && audio.getNumChannels() == 2;
+
+    if (wantsMidSide)
+        encodeMidSide(audio);
+
+    if (wantsHostMidi && isVoiceTarget)
+    {
+        juce::MidiBuffer merged;
+        merged.addEvents(hostMidi, 0, audio.getNumSamples(), 0);
+        merged.addEvents(voiceMidi, 0, audio.getNumSamples(), 0);
+        slot.plugin->processBlock(audio, merged);
+    }
+    else if (wantsHostMidi)
+    {
+        slot.plugin->processBlock(audio, hostMidi);
+    }
+    else if (isVoiceTarget)
+    {
+        slot.plugin->processBlock(audio, voiceMidi);
+    }
+    else
+    {
+        juce::MidiBuffer none;
+        slot.plugin->processBlock(audio, none);
+    }
+
+    if (wantsMidSide)
+        decodeMidSide(audio);
+}
+
+void GHSFXCompanionProcessor::processParallelLanes(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& hostMidi,
+                                                   juce::MidiBuffer& voiceMidi, int voiceTarget)
+{
+    const int numChannels = buffer.getNumChannels();
+    const int numSamples = buffer.getNumSamples();
+
+    // avoidReallocating: only allocates if a host sends a bigger block than prepareToPlay promised.
+    parallelInput.setSize(numChannels, numSamples, false, false, true);
+    laneWork.setSize(numChannels, numSamples, false, false, true);
+    laneMix.setSize(numChannels, numSamples, false, false, true);
+
+    for (int c = 0; c < numChannels; ++c)
+        parallelInput.copyFrom(c, 0, buffer, c, 0, numSamples);
+    laneMix.clear();
+
+    // Which lanes have something loaded, and how much latency each one adds,
+    // so the shorter lanes (and the dry path) can be delayed to line up.
+    std::array<bool, maxParallelLanes> laneUsed {};
+    std::array<int, maxParallelLanes> laneLatency {};
+    for (auto& slot : chain)
+    {
+        const int lane = slot.laneParam->getIndex() - 1;
+        if (slot.plugin == nullptr || lane < 0)
+            continue;
+        laneUsed[(size_t) lane] = true;
+        if (!slot.bypassParam->get())
+            laneLatency[(size_t) lane] += slot.plugin->getLatencySamples();
+    }
+    int maxLatency = 0;
+    for (int lane = 0; lane < maxParallelLanes; ++lane)
+        if (laneUsed[(size_t) lane])
+            maxLatency = juce::jmax(maxLatency, laneLatency[(size_t) lane]);
+
+    for (int lane = 0; lane < maxParallelLanes; ++lane)
+    {
+        if (!laneUsed[(size_t) lane])
+        {
+            laneDelays[(size_t) lane].active = false;
+            continue;
+        }
+
+        for (int c = 0; c < numChannels; ++c)
+            laneWork.copyFrom(c, 0, parallelInput, c, 0, numSamples);
+
+        for (int i = 0; i < maxChainSlots; ++i)
+            if (chain[(size_t) i].laneParam->getIndex() == lane + 1)
+                processSlot(i, laneWork, hostMidi, voiceMidi, voiceTarget);
+
+        laneDelays[(size_t) lane].process(laneWork, maxLatency - laneLatency[(size_t) lane]);
+
+        const float gain = juce::Decibels::decibelsToGain(laneGainParams[(size_t) lane]->get());
+        for (int c = 0; c < numChannels; ++c)
+            laneMix.addFrom(c, 0, laneWork, c, 0, numSamples, gain);
+    }
+
+    // Dry path: always run through its delay so it stays continuous when turned up.
+    for (int c = 0; c < numChannels; ++c)
+        laneWork.copyFrom(c, 0, parallelInput, c, 0, numSamples);
+    laneDelays[maxParallelLanes].process(laneWork, maxLatency);
+    const float dryGain = juce::Decibels::decibelsToGain(parallelDryParam->get(), -60.0f);
+    if (dryGain > 0.0f)
+        for (int c = 0; c < numChannels; ++c)
+            laneMix.addFrom(c, 0, laneWork, c, 0, numSamples, dryGain);
+
+    for (int c = 0; c < numChannels; ++c)
+        buffer.copyFrom(c, 0, laneMix, c, 0, numSamples);
+}
+
+void GHSFXCompanionProcessor::LaneDelay::prepare(int channels, int capacity)
+{
+    ring.setSize(channels, capacity);
+    ring.clear();
+    writePos = 0;
+}
+
+void GHSFXCompanionProcessor::LaneDelay::process(juce::AudioBuffer<float>& audio, int delaySamples) noexcept
+{
+    const int capacity = ring.getNumSamples();
+    if (capacity == 0)
+        return;
+
+    if (!active)
+    {
+        ring.clear(); // no allocation - just zeroes what prepare() sized
+        writePos = 0;
+        active = true;
+    }
+
+    delaySamples = juce::jlimit(0, capacity - 1, delaySamples);
+    const int numChannels = juce::jmin(audio.getNumChannels(), ring.getNumChannels());
+    const int numSamples = audio.getNumSamples();
+
+    for (int c = 0; c < numChannels; ++c)
+    {
+        auto* data = audio.getWritePointer(c);
+        auto* r = ring.getWritePointer(c);
+        int w = writePos;
+        for (int i = 0; i < numSamples; ++i)
+        {
+            r[w] = data[i];
+            int readPos = w - delaySamples;
+            if (readPos < 0)
+                readPos += capacity;
+            data[i] = r[readPos];
+            if (++w == capacity)
+                w = 0;
+        }
+    }
+    writePos = (writePos + numSamples) % capacity;
 }
 
 juce::AudioProcessorEditor* GHSFXCompanionProcessor::createEditor()
@@ -339,18 +506,57 @@ void GHSFXCompanionProcessor::moveSlot(int fromIndex, int toIndex)
     if (fromIndex == toIndex)
         return;
 
-    auto& from = chain[(size_t) fromIndex];
-    auto& to = chain[(size_t) toIndex];
+    // Done as a run of neighbour swaps, so the net effect is "take the plugin out,
+    // shift everything in between by one, put it back in" - and Console 1's
+    // existing pairwise slotsSwapped() reproduces the same move for its mappings.
+    const int step = fromIndex < toIndex ? 1 : -1;
 
-    std::swap(from.plugin, to.plugin);
+    // The per-slot parameters keep a fixed identity per slot index (hosts rely on
+    // that), so their *values* move with the plugin, not the parameter objects.
+    struct SlotValues { bool bypass, midi, midSide; int lane; };
+    std::array<SlotValues, maxChainSlots> values;
+    for (int i = 0; i < maxChainSlots; ++i)
+    {
+        auto& s = chain[(size_t) i];
+        values[(size_t) i] = { s.bypassParam->get(), s.midiEnabledParam->get(), s.midSideParam->get(), s.laneParam->getIndex() };
+    }
 
-    // The bypass parameters themselves keep a fixed identity per slot index (hosts
-    // rely on that), so swap the values they hold rather than the parameter objects.
-    const bool fromBypassed = from.bypassParam->get();
-    *from.bypassParam = to.bypassParam->get();
-    *to.bypassParam = fromBypassed;
+    {
+        // Held only for the pointer moves: the audio thread never sees a half-moved rack.
+        const juce::ScopedLock lock(getCallbackLock());
+        for (int i = fromIndex; i != toIndex; i += step)
+        {
+            std::swap(chain[(size_t) i].plugin, chain[(size_t) (i + step)].plugin);
+            std::swap(chain[(size_t) i].pendingState, chain[(size_t) (i + step)].pendingState);
+        }
+    }
 
-    console1->slotsSwapped(fromIndex, toIndex); // mappings follow their plugin
+    for (int i = fromIndex; i != toIndex; i += step)
+    {
+        std::swap(values[(size_t) i], values[(size_t) (i + step)]);
+        console1->slotsSwapped(i, i + step); // mappings follow their plugin
+    }
+
+    for (int i = 0; i < maxChainSlots; ++i)
+    {
+        auto& s = chain[(size_t) i];
+        const auto& v = values[(size_t) i];
+        *s.bypassParam = v.bypass;
+        *s.midiEnabledParam = v.midi;
+        *s.midSideParam = v.midSide;
+        *s.laneParam = v.lane;
+    }
+
+    // Voice's target follows its plugin too.
+    int target = voice.getTargetSlot();
+    if (target == fromIndex)
+        target = toIndex;
+    else if (step > 0 && target > fromIndex && target <= toIndex)
+        target -= 1;
+    else if (step < 0 && target >= toIndex && target < fromIndex)
+        target += 1;
+    if (target != voice.getTargetSlot())
+        voice.setTargetSlot(target);
 }
 
 juce::AudioPluginInstance* GHSFXCompanionProcessor::getPluginInSlot(int slotIndex) const
@@ -377,6 +583,18 @@ juce::AudioParameterBool* GHSFXCompanionProcessor::getSlotMidSideParameter(int s
     return chain[(size_t) slotIndex].midSideParam;
 }
 
+juce::AudioParameterChoice* GHSFXCompanionProcessor::getSlotLaneParameter(int slotIndex) const
+{
+    jassert(isValidSlot(slotIndex));
+    return chain[(size_t) slotIndex].laneParam;
+}
+
+juce::AudioParameterFloat* GHSFXCompanionProcessor::getLaneGainParameter(int lane) const
+{
+    jassert(juce::isPositiveAndBelow(lane, maxParallelLanes));
+    return laneGainParams[(size_t) lane];
+}
+
 juce::ValueTree GHSFXCompanionProcessor::chainStateToValueTree()
 {
     juce::ValueTree state("GHSFXCompanionState");
@@ -393,6 +611,7 @@ juce::ValueTree GHSFXCompanionProcessor::chainStateToValueTree()
         slotState.setProperty("bypass", slot.bypassParam->get(), nullptr);
         slotState.setProperty("midiEnabled", slot.midiEnabledParam->get(), nullptr);
         slotState.setProperty("midSide", slot.midSideParam->get(), nullptr);
+        slotState.setProperty("lane", slot.laneParam->getIndex(), nullptr);
 
         juce::MemoryBlock hostedState;
         slot.plugin->getStateInformation(hostedState);
@@ -415,6 +634,12 @@ juce::ValueTree GHSFXCompanionProcessor::chainStateToValueTree()
     juce::ValueTree voiceState("VoiceState");
     voiceState.setProperty("json", juce::JSON::toString(voice.toVar()), nullptr);
     state.addChild(voiceState, -1, nullptr);
+
+    juce::ValueTree parallelState("ParallelState");
+    for (int lane = 0; lane < maxParallelLanes; ++lane)
+        parallelState.setProperty("laneGain" + juce::String(lane), laneGainParams[(size_t) lane]->get(), nullptr);
+    parallelState.setProperty("dry", parallelDryParam->get(), nullptr);
+    state.addChild(parallelState, -1, nullptr);
 
     return state;
 }
@@ -446,6 +671,13 @@ void GHSFXCompanionProcessor::applyChainStateValueTree(const juce::ValueTree& st
 
     if (const auto voiceState = state.getChildWithName("VoiceState"); voiceState.isValid())
         voice.fromVar(juce::JSON::parse(voiceState.getProperty("json", "{}").toString()));
+
+    if (const auto parallelState = state.getChildWithName("ParallelState"); parallelState.isValid())
+    {
+        for (int lane = 0; lane < maxParallelLanes; ++lane)
+            *laneGainParams[(size_t) lane] = (float) parallelState.getProperty("laneGain" + juce::String(lane), 0.0);
+        *parallelDryParam = (float) parallelState.getProperty("dry", -60.0);
+    }
 
     auto known = loadKnownPlugins();
 
@@ -482,6 +714,7 @@ void GHSFXCompanionProcessor::applyChainStateValueTree(const juce::ValueTree& st
         const bool bypass = slotState.getProperty("bypass", false);
         const bool midiEnabled = slotState.getProperty("midiEnabled", true);
         const bool midSide = slotState.getProperty("midSide", false);
+        const int lane = juce::jlimit(0, maxParallelLanes, (int) slotState.getProperty("lane", 0));
         auto& slot = chain[(size_t) slotIndex];
         slot.pendingState.fromBase64Encoding(slotState.getProperty("pluginState").toString());
 
@@ -504,7 +737,7 @@ void GHSFXCompanionProcessor::applyChainStateValueTree(const juce::ValueTree& st
             continue;
         }
 
-        loadPluginIntoSlot(slotIndex, *match, [this, slotIndex, bypass, midiEnabled, midSide, finishOne](const juce::String& error)
+        loadPluginIntoSlot(slotIndex, *match, [this, slotIndex, bypass, midiEnabled, midSide, lane, finishOne](const juce::String& error)
         {
             auto& s = chain[(size_t) slotIndex];
             if (error.isEmpty() && s.plugin != nullptr && s.pendingState.getSize() > 0)
@@ -513,6 +746,7 @@ void GHSFXCompanionProcessor::applyChainStateValueTree(const juce::ValueTree& st
             *s.bypassParam = bypass;
             *s.midiEnabledParam = midiEnabled;
             *s.midSideParam = midSide;
+            *s.laneParam = lane;
             console1->slotStateRestored(slotIndex);
             finishOne();
         }, !hasConsole1State);

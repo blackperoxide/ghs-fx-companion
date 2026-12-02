@@ -88,7 +88,9 @@ public:
 
     void unloadSlot(int slotIndex);
 
-    /** Swaps two slots' plugins (and their bypass state) in place - the reorder operation. */
+    /** Moves the plugin at fromIndex to toIndex, shifting the slots in between by
+        one - the reorder operation. Each slot's settings (bypass, MIDI, M/S, lane),
+        Console 1 mappings and Voice's target follow their plugin. */
     void moveSlot(int fromIndex, int toIndex);
 
     juce::AudioPluginInstance* getPluginInSlot(int slotIndex) const;
@@ -117,6 +119,21 @@ public:
      * immediately after - brackets exactly this one slot. No-op on mono.
      */
     juce::AudioParameterBool* getSlotMidSideParameter(int slotIndex) const;
+
+    /**
+     * Parallel lanes. Each slot is tagged "Series" (default) or one of up to
+     * maxParallelLanes lanes. All lane-tagged slots run side by side starting
+     * at the first lane-tagged slot's position: each lane gets its own copy of
+     * the signal arriving there, runs its slots in index order, and the lanes
+     * (plus an optional dry copy) are mixed back. Series slots after that
+     * position run after the mix. Lanes are latency-aligned against each other
+     * so a lookahead plugin in one lane doesn't comb-filter the others. With no
+     * lane-tagged slot loaded, processing is exactly the plain series chain.
+     */
+    static constexpr int maxParallelLanes = 3;
+    juce::AudioParameterChoice* getSlotLaneParameter(int slotIndex) const;
+    juce::AudioParameterFloat* getLaneGainParameter(int lane) const;
+    juce::AudioParameterFloat* getParallelDryParameter() const { return parallelDryParam; }
 
     // --- Tone capture + axis-based recommendation (record what's coming in,
     // then suggest a chain the same way the web app's prompt matcher would -
@@ -186,8 +203,30 @@ private:
         juce::AudioParameterBool* bypassParam = nullptr; // owned by the AudioProcessor parameter list
         juce::AudioParameterBool* midiEnabledParam = nullptr; // likewise
         juce::AudioParameterBool* midSideParam = nullptr; // likewise
+        juce::AudioParameterChoice* laneParam = nullptr; // likewise; 0 = Series, 1.. = lane
         juce::MemoryBlock pendingState;
     };
+
+    /** One slot's processBlock: bypass check, optional M/S bracket, MIDI routing. */
+    void processSlot(int index, juce::AudioBuffer<float>& audio, juce::MidiBuffer& hostMidi,
+                     juce::MidiBuffer& voiceMidi, int voiceTarget);
+    void processParallelLanes(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& hostMidi,
+                              juce::MidiBuffer& voiceMidi, int voiceTarget);
+
+    /** Fixed-capacity delay used to line lanes up by latency. Audio thread only. */
+    struct LaneDelay
+    {
+        juce::AudioBuffer<float> ring;
+        int writePos = 0;
+        bool active = false; // false = ran no audio last block; cleared before reuse so stale audio never leaks out
+        void prepare(int channels, int capacity);
+        void process(juce::AudioBuffer<float>& audio, int delaySamples) noexcept;
+    };
+
+    std::array<juce::AudioParameterFloat*, maxParallelLanes> laneGainParams {};
+    juce::AudioParameterFloat* parallelDryParam = nullptr;
+    juce::AudioBuffer<float> parallelInput, laneWork, laneMix; // sized in prepareToPlay
+    std::array<LaneDelay, maxParallelLanes + 1> laneDelays;     // last one is the dry path
 
     juce::AudioPluginFormatManager formatManager;
     juce::KnownPluginList knownPlugins;

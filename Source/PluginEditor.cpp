@@ -79,6 +79,28 @@ GHSFXCompanionEditor::GHSFXCompanionEditor(GHSFXCompanionProcessor& p)
             {
                 completion(handleToggleSlotMidSide(args));
             })
+        .withNativeFunction("setSlotLane",
+            [this](const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion)
+            {
+                if (args.size() >= 2 && juce::isPositiveAndBelow((int) args[0], GHSFXCompanionProcessor::maxChainSlots))
+                    *ghsProcessor.getSlotLaneParameter((int) args[0])
+                        = juce::jlimit(0, GHSFXCompanionProcessor::maxParallelLanes, (int) args[1]);
+                completion({});
+            })
+        .withNativeFunction("setLaneGain",
+            [this](const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion)
+            {
+                if (args.size() >= 2 && juce::isPositiveAndBelow((int) args[0], GHSFXCompanionProcessor::maxParallelLanes))
+                    *ghsProcessor.getLaneGainParameter((int) args[0]) = (float) (double) args[1];
+                completion({});
+            })
+        .withNativeFunction("setParallelDry",
+            [this](const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion)
+            {
+                if (args.size() >= 1)
+                    *ghsProcessor.getParallelDryParameter() = (float) (double) args[0];
+                completion({});
+            })
         .withNativeFunction("refreshPluginScan",
             [this](const juce::Array<juce::var>&, juce::WebBrowserComponent::NativeFunctionCompletion completion)
             {
@@ -271,10 +293,19 @@ juce::var GHSFXCompanionEditor::handleGetState()
         slot->setProperty("bypassed", ghsProcessor.getSlotBypassParameter(i)->get());
         slot->setProperty("midiEnabled", ghsProcessor.getSlotMidiEnabledParameter(i)->get());
         slot->setProperty("midSide", ghsProcessor.getSlotMidSideParameter(i)->get());
+        slot->setProperty("lane", ghsProcessor.getSlotLaneParameter(i)->getIndex());
 
         slots.add(juce::var(slot.get()));
     }
     obj->setProperty("slots", slots);
+
+    juce::DynamicObject::Ptr parallel = new juce::DynamicObject();
+    juce::Array<juce::var> laneGains;
+    for (int lane = 0; lane < GHSFXCompanionProcessor::maxParallelLanes; ++lane)
+        laneGains.add(ghsProcessor.getLaneGainParameter(lane)->get());
+    parallel->setProperty("laneGains", laneGains);
+    parallel->setProperty("dry", ghsProcessor.getParallelDryParameter()->get());
+    obj->setProperty("parallel", juce::var(parallel.get()));
 
     obj->setProperty("presets", toVarArray(ghsProcessor.getChainPresetNames()));
 
