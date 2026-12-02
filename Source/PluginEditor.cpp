@@ -101,6 +101,19 @@ GHSFXCompanionEditor::GHSFXCompanionEditor(GHSFXCompanionProcessor& p)
                     *ghsProcessor.getParallelDryParameter() = (float) (double) args[0];
                 completion({});
             })
+        .withNativeFunction("setSlotSidechainEnabled",
+            [this](const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion)
+            {
+                if (args.size() < 2 || !juce::isPositiveAndBelow((int) args[0], GHSFXCompanionProcessor::maxChainSlots))
+                {
+                    completion(false);
+                    return;
+                }
+                const bool ok = ghsProcessor.setSlotSidechainEnabled((int) args[0], (bool) args[1]);
+                if (!ok)
+                    emitToast("That plugin wouldn't accept a sidechain input here.", "error");
+                completion(ok);
+            })
         .withNativeFunction("refreshPluginScan",
             [this](const juce::Array<juce::var>&, juce::WebBrowserComponent::NativeFunctionCompletion completion)
             {
@@ -294,6 +307,8 @@ juce::var GHSFXCompanionEditor::handleGetState()
         slot->setProperty("midiEnabled", ghsProcessor.getSlotMidiEnabledParameter(i)->get());
         slot->setProperty("midSide", ghsProcessor.getSlotMidSideParameter(i)->get());
         slot->setProperty("lane", ghsProcessor.getSlotLaneParameter(i)->getIndex());
+        slot->setProperty("hasSidechainBus", ghsProcessor.slotHasSidechainInput(i));
+        slot->setProperty("sidechain", ghsProcessor.isSlotSidechainEnabled(i));
 
         slots.add(juce::var(slot.get()));
     }

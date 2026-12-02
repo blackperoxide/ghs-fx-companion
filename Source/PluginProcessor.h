@@ -135,6 +135,18 @@ public:
     juce::AudioParameterFloat* getLaneGainParameter(int lane) const;
     juce::AudioParameterFloat* getParallelDryParameter() const { return parallelDryParam; }
 
+    /**
+     * Sidechain (v1: the source is always the dry input - the raw signal arriving
+     * at this plugin, before any slot touched it). Only offered for a hosted
+     * plugin that has a second input bus and accepts a mono/stereo layout on it,
+     * decided at load time. Not an AudioParameter: whether it's possible depends
+     * on which plugin is loaded, and the parameter list is fixed at construction.
+     * Message thread only; briefly re-prepares that one plugin (an audible blip).
+     */
+    bool slotHasSidechainInput(int slotIndex) const;
+    bool isSlotSidechainEnabled(int slotIndex) const;
+    bool setSlotSidechainEnabled(int slotIndex, bool enabled);
+
     // --- Tone capture + axis-based recommendation (record what's coming in,
     // then suggest a chain the same way the web app's prompt matcher would -
     // see ToneAnalyzer.h / ToneRecommendation.h) ---
@@ -205,6 +217,11 @@ private:
         juce::AudioParameterBool* midSideParam = nullptr; // likewise
         juce::AudioParameterChoice* laneParam = nullptr; // likewise; 0 = Series, 1.. = lane
         juce::MemoryBlock pendingState;
+
+        // Belong to the loaded plugin (move with it). Written only under the
+        // callback lock, so the audio thread always sees them consistent.
+        juce::AudioChannelSet sidechainSet = juce::AudioChannelSet::disabled(); // layout its bus 1 accepts; disabled = none
+        bool sidechainOn = false;
     };
 
     /** One slot's processBlock: bypass check, optional M/S bracket, MIDI routing. */
@@ -227,6 +244,10 @@ private:
     juce::AudioParameterFloat* parallelDryParam = nullptr;
     juce::AudioBuffer<float> parallelInput, laneWork, laneMix; // sized in prepareToPlay
     std::array<LaneDelay, maxParallelLanes + 1> laneDelays;     // last one is the dry path
+
+    juce::AudioBuffer<float> dryInput;      // this block's raw input, the sidechain source
+    juce::AudioBuffer<float> sidechainWide; // main + extra-bus channels for a multi-bus plugin
+    static constexpr int maxHostedChannels = 16;
 
     juce::AudioPluginFormatManager formatManager;
     juce::KnownPluginList knownPlugins;

@@ -141,6 +141,9 @@ void GHSFXCompanionProcessor::prepareToPlay(double sampleRate, int samplesPerBlo
     for (auto& d : laneDelays)
         d.prepare(laneChannels, juce::jmax(1, (int) sampleRate));
 
+    dryInput.setSize(laneChannels, samplesPerBlock);
+    sidechainWide.setSize(maxHostedChannels, samplesPerBlock);
+
     for (auto& slot : chain)
     {
         if (slot.plugin != nullptr)
@@ -179,6 +182,11 @@ void GHSFXCompanionProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     // Captured before the chain touches it - the point is to characterize the
     // raw tone arriving on this track, not whatever the rack already does to it.
     toneRecorder.pushBlock(buffer);
+
+    // Same untouched signal, kept for this block as the sidechain source.
+    dryInput.setSize(buffer.getNumChannels(), buffer.getNumSamples(), false, false, true);
+    for (int c = 0; c < buffer.getNumChannels(); ++c)
+        dryInput.copyFrom(c, 0, buffer, c, 0, buffer.getNumSamples());
 
     // Console 1 CCs routed by the DAW to this track (device input is handled off the
     // audio thread). Strips bound CCs so a hosted plugin's own MIDI learn can't double-react.
@@ -259,29 +267,64 @@ void GHSFXCompanionProcessor::processSlot(int index, juce::AudioBuffer<float>& a
     const bool isVoiceTarget = (index == voiceTarget && voiceMidi.getNumEvents() > 0);
     const bool wantsMidSide = slot.midSideParam->get() && audio.getNumChannels() == 2;
 
+    // A plugin with an enabled extra bus (our sidechain, or one it refused to
+    // disable) expects a buffer with all its channels. Give it a wider one:
+    // the chain signal in the main channels, the dry input in the sidechain
+    // channels if that's on, silence anywhere else - then copy back only main.
+    const int numSamples = audio.getNumSamples();
+    const int mainChannels = audio.getNumChannels();
+    const int width = juce::jmax(slot.plugin->getTotalNumInputChannels(), slot.plugin->getTotalNumOutputChannels());
+    if (width > maxHostedChannels)
+        return; // never hand a plugin fewer channels than it reads - pass through instead
+    const bool useWide = slot.sidechainOn || width > mainChannels;
+    const int sharedChannels = juce::jmin(mainChannels, width);
+
     if (wantsMidSide)
         encodeMidSide(audio);
+
+    auto& target = useWide ? sidechainWide : audio;
+
+    if (useWide)
+    {
+        sidechainWide.setSize(width, numSamples, false, false, true);
+        sidechainWide.clear();
+        for (int c = 0; c < sharedChannels; ++c)
+            sidechainWide.copyFrom(c, 0, audio, c, 0, numSamples);
+
+        auto* scBus = slot.sidechainOn ? slot.plugin->getBus(true, 1) : nullptr;
+        if (scBus != nullptr && scBus->isEnabled())
+        {
+            const int first = slot.plugin->getChannelIndexInProcessBlockBuffer(true, 1, 0);
+            const int dryChannels = dryInput.getNumChannels();
+            for (int c = 0; c < scBus->getNumberOfChannels() && first + c < width; ++c)
+                sidechainWide.copyFrom(first + c, 0, dryInput, juce::jmin(c, dryChannels - 1), 0, numSamples);
+        }
+    }
 
     if (wantsHostMidi && isVoiceTarget)
     {
         juce::MidiBuffer merged;
-        merged.addEvents(hostMidi, 0, audio.getNumSamples(), 0);
-        merged.addEvents(voiceMidi, 0, audio.getNumSamples(), 0);
-        slot.plugin->processBlock(audio, merged);
+        merged.addEvents(hostMidi, 0, numSamples, 0);
+        merged.addEvents(voiceMidi, 0, numSamples, 0);
+        slot.plugin->processBlock(target, merged);
     }
     else if (wantsHostMidi)
     {
-        slot.plugin->processBlock(audio, hostMidi);
+        slot.plugin->processBlock(target, hostMidi);
     }
     else if (isVoiceTarget)
     {
-        slot.plugin->processBlock(audio, voiceMidi);
+        slot.plugin->processBlock(target, voiceMidi);
     }
     else
     {
         juce::MidiBuffer none;
-        slot.plugin->processBlock(audio, none);
+        slot.plugin->processBlock(target, none);
     }
+
+    if (useWide)
+        for (int c = 0; c < sharedChannels; ++c)
+            audio.copyFrom(c, 0, sidechainWide, c, 0, numSamples);
 
     if (wantsMidSide)
         decodeMidSide(audio);
@@ -439,34 +482,27 @@ void GHSFXCompanionProcessor::loadPluginIntoSlot(int slotIndex,
 
             auto& slot = chain[(size_t) slotIndex];
 
-            // Release the old plugin directly rather than via unloadSlot(): that would
-            // also tell Console 1 the slot emptied and drop mappings a session restore
-            // just put back. slotLoaded() below handles the "different plugin" case.
-            if (slot.plugin != nullptr)
-            {
-                slot.plugin->releaseResources();
-                slot.plugin.reset();
-            }
-            slot.plugin = std::move(instance);
-
             const auto requiredIns = getMainBusNumInputChannels();
             const auto requiredOuts = getMainBusNumOutputChannels();
 
+            // Negotiated and prepared *before* it goes into the slot, so the audio
+            // thread never sees a half-configured plugin.
+            //
             // setPlayConfigDetails() only jassert()s on failure - a no-op in release
             // builds - so a plugin that can't actually match our bus layout (e.g. a
             // stereo-only plugin hosted on a mono track) would otherwise be left half
             // negotiated and silently used anyway, feeding it a buffer with fewer
             // channels than it thinks it has. Confirmed this is what let a stereo-only
             // plugin get "loaded" onto a mono track and then crash creating its editor.
-            slot.plugin->setPlayConfigDetails(requiredIns, requiredOuts, currentSampleRate, currentBlockSize);
+            // It also tries to disable every non-main bus (sidechain, aux outs).
+            // Only the *main* buses have to match: if a plugin refuses to disable an
+            // extra bus, processSlot hands it a correspondingly wider buffer.
+            instance->setPlayConfigDetails(requiredIns, requiredOuts, currentSampleRate, currentBlockSize);
 
-            if (slot.plugin->getTotalNumInputChannels() != requiredIns
-                || slot.plugin->getTotalNumOutputChannels() != requiredOuts)
+            if (instance->getMainBusNumInputChannels() != requiredIns
+                || instance->getMainBusNumOutputChannels() != requiredOuts)
             {
-                slot.plugin.reset();
-                if (notifyController)
-                    console1->slotUnloaded(slotIndex);
-
+                // The slot's previous plugin (if any) is left exactly as it was.
                 if (onComplete)
                     onComplete(pluginName + " doesn't support "
                                + (requiredIns == 1 ? juce::String("mono") : juce::String("stereo"))
@@ -474,7 +510,41 @@ void GHSFXCompanionProcessor::loadPluginIntoSlot(int slotIndex,
                 return;
             }
 
-            slot.plugin->prepareToPlay(currentSampleRate, currentBlockSize);
+            // Sidechain-capable? Remember which layout its second input bus would
+            // take (same width as the track first, then mono, then stereo) - only
+            // switched on when the user asks for it.
+            auto sidechainSet = juce::AudioChannelSet::disabled();
+            if (instance->getBusCount(true) > 1)
+            {
+                for (const auto& candidate : { juce::AudioChannelSet::canonicalChannelSet(requiredIns),
+                                               juce::AudioChannelSet::mono(),
+                                               juce::AudioChannelSet::stereo() })
+                {
+                    auto layout = instance->getBusesLayout();
+                    layout.inputBuses.getReference(1) = candidate;
+                    if (instance->checkBusesLayoutSupported(layout))
+                    {
+                        sidechainSet = candidate;
+                        break;
+                    }
+                }
+            }
+
+            instance->prepareToPlay(currentSampleRate, currentBlockSize);
+
+            // Release the old plugin directly rather than via unloadSlot(): that would
+            // also tell Console 1 the slot emptied and drop mappings a session restore
+            // just put back. slotLoaded() below handles the "different plugin" case.
+            std::unique_ptr<juce::AudioPluginInstance> old;
+            {
+                const juce::ScopedLock lock(getCallbackLock());
+                old = std::move(slot.plugin);
+                slot.plugin = std::move(instance);
+                slot.sidechainSet = sidechainSet;
+                slot.sidechainOn = false;
+            }
+            if (old != nullptr)
+                old->releaseResources();
 
             // New plugin in this slot: old knob mappings no longer mean anything here.
             // Pulls in this plugin's saved Console 1 profile if there is one.
@@ -493,11 +563,69 @@ void GHSFXCompanionProcessor::unloadSlot(int slotIndex)
 
     if (slot.plugin != nullptr)
     {
-        slot.plugin->releaseResources();
-        slot.plugin.reset();
+        std::unique_ptr<juce::AudioPluginInstance> old;
+        {
+            const juce::ScopedLock lock(getCallbackLock()); // out of the audio thread's reach first
+            old = std::move(slot.plugin);
+            slot.sidechainSet = juce::AudioChannelSet::disabled();
+            slot.sidechainOn = false;
+        }
+        old->releaseResources();
+        old.reset();
         if (console1 != nullptr)
             console1->slotUnloaded(slotIndex);
     }
+}
+
+bool GHSFXCompanionProcessor::slotHasSidechainInput(int slotIndex) const
+{
+    jassert(isValidSlot(slotIndex));
+    const auto& slot = chain[(size_t) slotIndex];
+    return slot.plugin != nullptr && !slot.sidechainSet.isDisabled();
+}
+
+bool GHSFXCompanionProcessor::isSlotSidechainEnabled(int slotIndex) const
+{
+    jassert(isValidSlot(slotIndex));
+    return chain[(size_t) slotIndex].sidechainOn;
+}
+
+bool GHSFXCompanionProcessor::setSlotSidechainEnabled(int slotIndex, bool enabled)
+{
+    jassert(juce::MessageManager::getInstance()->isThisTheMessageThread());
+    if (!isValidSlot(slotIndex))
+        return false;
+
+    auto& slot = chain[(size_t) slotIndex];
+    if (slot.sidechainOn == enabled)
+        return true;
+    if (slot.plugin == nullptr || slot.sidechainSet.isDisabled())
+        return !enabled;
+
+    auto layout = slot.plugin->getBusesLayout();
+    layout.inputBuses.getReference(1) = enabled ? slot.sidechainSet : juce::AudioChannelSet::disabled();
+
+    // Reconfiguring a plugin's buses needs it un-prepared, so this one plugin is
+    // stopped for the duration - holding the callback lock keeps the audio thread
+    // out of it meanwhile. A user-initiated toggle, so a short blip is acceptable.
+    const juce::ScopedLock lock(getCallbackLock());
+    slot.plugin->releaseResources();
+    const bool ok = slot.plugin->setBusesLayout(layout)
+                    && slot.plugin->getMainBusNumInputChannels() == getMainBusNumInputChannels()
+                    && slot.plugin->getMainBusNumOutputChannels() == getMainBusNumOutputChannels();
+    if (!ok)
+    {
+        // Put it back to plain main-bus-only and stop offering sidechain on it.
+        slot.plugin->setPlayConfigDetails(getMainBusNumInputChannels(), getMainBusNumOutputChannels(),
+                                          currentSampleRate, currentBlockSize);
+        slot.sidechainSet = juce::AudioChannelSet::disabled();
+    }
+    slot.plugin->setRateAndBufferSizeDetails(currentSampleRate, currentBlockSize);
+    slot.plugin->prepareToPlay(currentSampleRate, currentBlockSize);
+
+    auto* scBus = slot.plugin->getBus(true, 1);
+    slot.sidechainOn = ok && enabled && scBus != nullptr && scBus->isEnabled();
+    return ok;
 }
 
 void GHSFXCompanionProcessor::moveSlot(int fromIndex, int toIndex)
@@ -528,6 +656,8 @@ void GHSFXCompanionProcessor::moveSlot(int fromIndex, int toIndex)
         {
             std::swap(chain[(size_t) i].plugin, chain[(size_t) (i + step)].plugin);
             std::swap(chain[(size_t) i].pendingState, chain[(size_t) (i + step)].pendingState);
+            std::swap(chain[(size_t) i].sidechainSet, chain[(size_t) (i + step)].sidechainSet);
+            std::swap(chain[(size_t) i].sidechainOn, chain[(size_t) (i + step)].sidechainOn);
         }
     }
 
@@ -612,6 +742,7 @@ juce::ValueTree GHSFXCompanionProcessor::chainStateToValueTree()
         slotState.setProperty("midiEnabled", slot.midiEnabledParam->get(), nullptr);
         slotState.setProperty("midSide", slot.midSideParam->get(), nullptr);
         slotState.setProperty("lane", slot.laneParam->getIndex(), nullptr);
+        slotState.setProperty("sidechain", slot.sidechainOn, nullptr);
 
         juce::MemoryBlock hostedState;
         slot.plugin->getStateInformation(hostedState);
@@ -715,6 +846,7 @@ void GHSFXCompanionProcessor::applyChainStateValueTree(const juce::ValueTree& st
         const bool midiEnabled = slotState.getProperty("midiEnabled", true);
         const bool midSide = slotState.getProperty("midSide", false);
         const int lane = juce::jlimit(0, maxParallelLanes, (int) slotState.getProperty("lane", 0));
+        const bool sidechain = slotState.getProperty("sidechain", false);
         auto& slot = chain[(size_t) slotIndex];
         slot.pendingState.fromBase64Encoding(slotState.getProperty("pluginState").toString());
 
@@ -737,8 +869,13 @@ void GHSFXCompanionProcessor::applyChainStateValueTree(const juce::ValueTree& st
             continue;
         }
 
-        loadPluginIntoSlot(slotIndex, *match, [this, slotIndex, bypass, midiEnabled, midSide, lane, finishOne](const juce::String& error)
+        loadPluginIntoSlot(slotIndex, *match, [this, slotIndex, bypass, midiEnabled, midSide, lane, sidechain, finishOne](const juce::String& error)
         {
+            // A failed load now leaves the slot's previous plugin in place (right for a
+            // manual load); a restore should leave the slot empty instead, as before.
+            if (error.isNotEmpty())
+                unloadSlot(slotIndex);
+
             auto& s = chain[(size_t) slotIndex];
             if (error.isEmpty() && s.plugin != nullptr && s.pendingState.getSize() > 0)
                 s.plugin->setStateInformation(s.pendingState.getData(), (int) s.pendingState.getSize());
@@ -747,6 +884,8 @@ void GHSFXCompanionProcessor::applyChainStateValueTree(const juce::ValueTree& st
             *s.midiEnabledParam = midiEnabled;
             *s.midSideParam = midSide;
             *s.laneParam = lane;
+            if (error.isEmpty() && sidechain)
+                setSlotSidechainEnabled(slotIndex, true); // after its state is restored, like the rest
             console1->slotStateRestored(slotIndex);
             finishOne();
         }, !hasConsole1State);

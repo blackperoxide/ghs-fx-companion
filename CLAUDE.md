@@ -1,6 +1,33 @@
 # Handoff: GHS FX Companion
 
-## Newest work: Flip, rule-based sample flipping (branch `ghs-studio-full`, 2026-11-30)
+## Newest work: Rack routing - M/S, parallel lanes, sidechain (branch `ghs-studio-full`, 2026-12-02)
+Asked for after comparing against Nuro's Blockchain Ultra: real multi-FX reach out of the
+user's *own* plugin library. Three per-slot controls on each Rack card, all in
+`Source/PluginProcessor.*` (`processSlot` is now the one place a slot gets processed):
+- **M/S** (`slotMidSide{i}` param): encode L/R->M/S right before that slot, decode right after.
+  Brackets one slot only. No-op on mono.
+- **Lane** (`slotLane{i}` param: Series / A / B / C). From the first lane-tagged slot, each
+  used lane gets a copy of the signal, runs its slots in index order, and they're mixed back
+  (`laneGainA/B/C` -24..+6 dB, `parallelDry` -60 = off). Series slots after the split run after
+  the mix. Lanes + dry are latency-aligned with internal delays (`LaneDelay`, 1 s max). No lane
+  tagged = exactly the old series chain. A "Parallel mix" bar appears at the top of the rack
+  when a lane is in use. Dragging is now a real reorder (was a swap); bypass/MIDI/M/S/lane/
+  sidechain, Console 1 mappings and Voice's target all follow their plugin.
+- **SC** (sidechain, non-parameter state, saved as `sidechain` on each `Slot` node). v1 source
+  is always the dry input (the raw signal before the rack) - "keep the original reference" in
+  the user's words. Only shown when the plugin has a second input bus that accepts mono/stereo
+  (checked at load with `checkBusesLayoutSupported`). Toggling re-prepares that one plugin
+  under the callback lock (a short blip). Also: a plugin whose extra bus can't be disabled now
+  gets a correctly wide buffer instead of being fed too few channels; a failed manual load now
+  leaves the slot's previous plugin in place; load/unload swap plugins under the callback lock.
+NOT verified: no JUCE build/DAW here. Sidechain bus negotiation has never run against a real
+AU/VST3 compressor or gate - AU bus activation in particular may need adjusting. The Rack
+still doesn't report its total latency to the host (`setLatencySamples` is never called) -
+pre-existing, and now more noticeable with lookahead plugins in lanes. Check after building:
+plain (no-lane) drag reorder still behaves, a lane setup sums without phasing, and a
+sidechain compressor ducks from the dry input.
+
+## Flip, rule-based sample flipping (branch `ghs-studio-full`, 2026-11-30)
 A new "Launchpad" tab, Flip sub-pane. Load your own audio (`Source/FlipEngine.*`), press
 FLIP for a deterministic chopped/reversed/resequenced/pitched variation (four fixed profiles:
 Bounce/Roll/Drift/Space), Turn/Reverse/pitch/filter it further, heart up to 8 favorites into

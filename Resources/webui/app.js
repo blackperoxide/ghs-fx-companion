@@ -445,6 +445,33 @@ function renderSlots() {
     actions.appendChild(midiGroup);
     actions.appendChild(bypassGroup);
     actions.appendChild(msGroup);
+
+    // Only for plugins that actually have a sidechain input (a compressor, a gate...).
+    if (slot.name && slot.hasSidechainBus) {
+      const scGroup = document.createElement("div");
+      scGroup.className = "switch-group";
+      const scCaption = document.createElement("span");
+      scCaption.className = "switch-caption muted small";
+      scCaption.textContent = "SC";
+      const scLabel = document.createElement("label");
+      scLabel.className = "switch switch-accent";
+      scLabel.title = "Sidechain: key this plugin off the original dry input (before the rack), not the processed signal";
+      const scInput = document.createElement("input");
+      scInput.type = "checkbox";
+      scInput.checked = !!slot.sidechain;
+      scInput.addEventListener("change", async () => {
+        await callNative("setSlotSidechainEnabled", slot.index, scInput.checked);
+        await refreshState();
+      });
+      const scTrack = document.createElement("span");
+      scTrack.className = "switch-track";
+      scLabel.appendChild(scInput);
+      scLabel.appendChild(scTrack);
+      scGroup.appendChild(scCaption);
+      scGroup.appendChild(scLabel);
+      actions.appendChild(scGroup);
+    }
+
     actions.appendChild(editBtn);
     actions.appendChild(removeBtn);
 
