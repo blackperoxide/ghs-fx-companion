@@ -47,6 +47,7 @@ private:
     juce::var handleMoveSlot(const juce::Array<juce::var>& args);
     juce::var handleToggleBypass(const juce::Array<juce::var>& args);
     juce::var handleToggleSlotMidi(const juce::Array<juce::var>& args);
+    juce::var handleToggleSlotMidSide(const juce::Array<juce::var>& args);
     juce::var handleRefreshPluginScan();
     void handleSavePreset(const juce::Array<juce::var>& args,
                            juce::WebBrowserComponent::NativeFunctionCompletion completion);

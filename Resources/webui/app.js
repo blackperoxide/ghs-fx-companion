@@ -344,11 +344,32 @@ function renderSlots() {
     bypassGroup.appendChild(bypassCaption);
     bypassGroup.appendChild(switchLabel);
 
+    const msGroup = document.createElement("div");
+    msGroup.className = "switch-group";
+    const msCaption = document.createElement("span");
+    msCaption.className = "switch-caption muted small";
+    msCaption.textContent = "M/S";
+    const msLabel = document.createElement("label");
+    msLabel.className = "switch switch-accent";
+    msLabel.title = "Encode to Mid/Side before this slot, decode back to L/R after - off by default";
+    const msInput = document.createElement("input");
+    msInput.type = "checkbox";
+    msInput.checked = !!slot.midSide;
+    msInput.disabled = !slot.name;
+    msInput.addEventListener("change", () => toggleSlotMidSide(slot.index));
+    const msTrack = document.createElement("span");
+    msTrack.className = "switch-track";
+    msLabel.appendChild(msInput);
+    msLabel.appendChild(msTrack);
+    msGroup.appendChild(msCaption);
+    msGroup.appendChild(msLabel);
+
     const editBtn = iconButton("✎", "Open plugin editor", !slot.name, () => callNative("openHostedEditor", slot.index));
     const removeBtn = iconButton("✕", "Remove", !slot.name, () => unloadSlot(slot.index), true);
 
     actions.appendChild(midiGroup);
     actions.appendChild(bypassGroup);
+    actions.appendChild(msGroup);
     actions.appendChild(editBtn);
     actions.appendChild(removeBtn);
 
@@ -435,6 +456,11 @@ async function toggleBypass(slotIndex) {
 
 async function toggleSlotMidi(slotIndex) {
   await callNative("toggleSlotMidi", slotIndex);
+  await refreshState();
+}
+
+async function toggleSlotMidSide(slotIndex) {
+  await callNative("toggleSlotMidSide", slotIndex);
   await refreshState();
 }
 

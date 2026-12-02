@@ -10,6 +10,35 @@ namespace
     {
         return juce::isPositiveAndBelow(slotIndex, GHSFXCompanionProcessor::maxChainSlots);
     }
+
+    constexpr float kMidSideNorm = 0.70710678f; // 1/sqrt(2), equal-power M/S matrix
+
+    // In place on channels 0/1 only - callers guard on getNumChannels() == 2.
+    void encodeMidSide(juce::AudioBuffer<float>& b) noexcept
+    {
+        auto* l = b.getWritePointer(0);
+        auto* r = b.getWritePointer(1);
+        for (int i = 0; i < b.getNumSamples(); ++i)
+        {
+            const float mid = (l[i] + r[i]) * kMidSideNorm;
+            const float side = (l[i] - r[i]) * kMidSideNorm;
+            l[i] = mid;
+            r[i] = side;
+        }
+    }
+
+    void decodeMidSide(juce::AudioBuffer<float>& b) noexcept
+    {
+        auto* m = b.getWritePointer(0);
+        auto* s = b.getWritePointer(1);
+        for (int i = 0; i < b.getNumSamples(); ++i)
+        {
+            const float left = (m[i] + s[i]) * kMidSideNorm;
+            const float right = (m[i] - s[i]) * kMidSideNorm;
+            m[i] = left;
+            s[i] = right;
+        }
+    }
 }
 
 GHSFXCompanionProcessor::GHSFXCompanionProcessor()
@@ -36,6 +65,13 @@ GHSFXCompanionProcessor::GHSFXCompanionProcessor()
             true);
         addParameter(midiParam);
         chain[(size_t) i].midiEnabledParam = midiParam;
+
+        auto* midSideParam = new juce::AudioParameterBool(
+            { "slotMidSide" + juce::String(i), 1 },
+            "Slot " + juce::String(i + 1) + " M/S",
+            false);
+        addParameter(midSideParam);
+        chain[(size_t) i].midSideParam = midSideParam;
     }
 
     addParameter(visualIntensityParam = new juce::AudioParameterFloat(
@@ -144,6 +180,10 @@ void GHSFXCompanionProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
 
         const bool wantsHostMidi = slot.midiEnabledParam->get();
         const bool isVoiceTarget = (i == voiceTarget && voiceMidi.getNumEvents() > 0);
+        const bool wantsMidSide = slot.midSideParam->get() && buffer.getNumChannels() == 2;
+
+        if (wantsMidSide)
+            encodeMidSide(buffer);
 
         if (wantsHostMidi && isVoiceTarget)
         {
@@ -165,6 +205,9 @@ void GHSFXCompanionProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
             juce::MidiBuffer none;
             slot.plugin->processBlock(buffer, none);
         }
+
+        if (wantsMidSide)
+            decodeMidSide(buffer);
     }
 
     // Monitoring through Apollo Console (Unison / zero latency)? Then the DAW must not
@@ -328,6 +371,12 @@ juce::AudioParameterBool* GHSFXCompanionProcessor::getSlotMidiEnabledParameter(i
     return chain[(size_t) slotIndex].midiEnabledParam;
 }
 
+juce::AudioParameterBool* GHSFXCompanionProcessor::getSlotMidSideParameter(int slotIndex) const
+{
+    jassert(isValidSlot(slotIndex));
+    return chain[(size_t) slotIndex].midSideParam;
+}
+
 juce::ValueTree GHSFXCompanionProcessor::chainStateToValueTree()
 {
     juce::ValueTree state("GHSFXCompanionState");
@@ -343,6 +392,7 @@ juce::ValueTree GHSFXCompanionProcessor::chainStateToValueTree()
         slotState.setProperty("identifier", slot.plugin->getPluginDescription().createIdentifierString(), nullptr);
         slotState.setProperty("bypass", slot.bypassParam->get(), nullptr);
         slotState.setProperty("midiEnabled", slot.midiEnabledParam->get(), nullptr);
+        slotState.setProperty("midSide", slot.midSideParam->get(), nullptr);
 
         juce::MemoryBlock hostedState;
         slot.plugin->getStateInformation(hostedState);
@@ -431,6 +481,7 @@ void GHSFXCompanionProcessor::applyChainStateValueTree(const juce::ValueTree& st
 
         const bool bypass = slotState.getProperty("bypass", false);
         const bool midiEnabled = slotState.getProperty("midiEnabled", true);
+        const bool midSide = slotState.getProperty("midSide", false);
         auto& slot = chain[(size_t) slotIndex];
         slot.pendingState.fromBase64Encoding(slotState.getProperty("pluginState").toString());
 
@@ -453,7 +504,7 @@ void GHSFXCompanionProcessor::applyChainStateValueTree(const juce::ValueTree& st
             continue;
         }
 
-        loadPluginIntoSlot(slotIndex, *match, [this, slotIndex, bypass, midiEnabled, finishOne](const juce::String& error)
+        loadPluginIntoSlot(slotIndex, *match, [this, slotIndex, bypass, midiEnabled, midSide, finishOne](const juce::String& error)
         {
             auto& s = chain[(size_t) slotIndex];
             if (error.isEmpty() && s.plugin != nullptr && s.pendingState.getSize() > 0)
@@ -461,6 +512,7 @@ void GHSFXCompanionProcessor::applyChainStateValueTree(const juce::ValueTree& st
 
             *s.bypassParam = bypass;
             *s.midiEnabledParam = midiEnabled;
+            *s.midSideParam = midSide;
             console1->slotStateRestored(slotIndex);
             finishOne();
         }, !hasConsole1State);

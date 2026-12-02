@@ -110,6 +110,14 @@ public:
      */
     juce::AudioParameterBool* getSlotMidiEnabledParameter(int slotIndex) const;
 
+    /**
+     * One per slot, also declared at construction, default off. When on,
+     * processBlock encodes the shared stereo buffer to Mid/Side immediately
+     * before this slot's processBlock call and decodes back to L/R
+     * immediately after - brackets exactly this one slot. No-op on mono.
+     */
+    juce::AudioParameterBool* getSlotMidSideParameter(int slotIndex) const;
+
     // --- Tone capture + axis-based recommendation (record what's coming in,
     // then suggest a chain the same way the web app's prompt matcher would -
     // see ToneAnalyzer.h / ToneRecommendation.h) ---
@@ -177,6 +185,7 @@ private:
         std::unique_ptr<juce::AudioPluginInstance> plugin;
         juce::AudioParameterBool* bypassParam = nullptr; // owned by the AudioProcessor parameter list
         juce::AudioParameterBool* midiEnabledParam = nullptr; // likewise
+        juce::AudioParameterBool* midSideParam = nullptr; // likewise
         juce::MemoryBlock pendingState;
     };
 
