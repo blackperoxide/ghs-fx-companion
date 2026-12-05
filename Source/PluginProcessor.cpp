@@ -113,10 +113,13 @@ GHSFXCompanionProcessor::GHSFXCompanionProcessor()
     c1Host.pluginInSlot = [this](int s) { return isValidSlot(s) ? chain[(size_t) s].plugin.get() : nullptr; };
     c1Host.bypassForSlot = [this](int s) { return isValidSlot(s) ? chain[(size_t) s].bypassParam : nullptr; };
     console1 = std::make_unique<Console1::Engine>(std::move(c1Host));
+
+    midiLink->registerOwner(this, [this](MidiLink::Action a, int arg, bool pressed) { performMidiLinkAction(a, arg, pressed); });
 }
 
 GHSFXCompanionProcessor::~GHSFXCompanionProcessor()
 {
+    midiLink->unregisterOwner(this);
     for (int i = 0; i < maxChainSlots; ++i)
         unloadSlot(i);
 }
@@ -951,7 +954,50 @@ bool GHSFXCompanionProcessor::saveChainPreset(const juce::String& name)
 
 void GHSFXCompanionProcessor::loadChainPreset(const juce::String& name, std::function<void()> onComplete)
 {
+    currentPresetName = name;
+    midiLink->presetLoaded(name); // switch the amp's channel along with the Rack, if linked
     applyChainStateValueTree(GHSChainPresets::loadPreset(name), onComplete);
+}
+
+void GHSFXCompanionProcessor::performMidiLinkAction(MidiLink::Action action, int arg, bool pressed)
+{
+    using A = MidiLink::Action;
+    switch (action)
+    {
+        case A::chordPad:    pressed ? chords.padDown(arg) : chords.padUp(arg); break;
+        case A::chordLoop:   chords.toggleProgressionLoop(); break;
+        case A::chordAllOff: chords.allOff(); break;
+        case A::flip:
+        {
+            const auto profile = flip.getLiveState().getProperty("profile", "").toString();
+            flip.flip(profile.isNotEmpty() ? profile : juce::String("bounce"));
+            break;
+        }
+        case A::flipReverse: flip.reverse(); break;
+        case A::flipBack:    flip.back(); break;
+        case A::flipHeart:   flip.heartCurrent(); break;
+        case A::flipPlay:    flip.setPlaying(!(bool) flip.getLiveState().getProperty("playing", false)); break;
+        case A::rackBypass:
+            if (isValidSlot(arg) && chain[(size_t) arg].plugin != nullptr)
+                *chain[(size_t) arg].bypassParam = !chain[(size_t) arg].bypassParam->get();
+            break;
+        case A::presetNext:
+        case A::presetPrev:
+        {
+            const auto names = getChainPresetNames();
+            if (names.isEmpty())
+                break;
+            const int current = names.indexOf(currentPresetName);
+            const int step = action == A::presetNext ? 1 : -1;
+            const int next = current < 0 ? (step > 0 ? 0 : names.size() - 1)
+                                         : (current + step + names.size()) % names.size();
+            loadChainPreset(names[next]);
+            break;
+        }
+        case A::katanaChannel: // handled by the hub itself
+        case A::numActions:
+            break;
+    }
 }
 
 bool GHSFXCompanionProcessor::deleteChainPreset(const juce::String& name)

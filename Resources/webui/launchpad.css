@@ -149,3 +149,29 @@
 .ch-step.ch-colour { border-left-color: var(--ch-colour); }
 .ch-step.ch-library { border-left-color: var(--ch-library); }
 .ch-step.playing { background: var(--accent); color: var(--accent-ink); }
+
+
+/* ---------------- Rig pane (MIDI Link) ---------------- */
+
+.rg-help { margin: -4px 2px 0; flex: 0 0 auto; }
+.rg-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--border-strong); flex: 0 0 auto; }
+.rg-dot.ok { background: var(--accent); box-shadow: 0 0 0 3px rgba(94, 200, 184, 0.2); }
+
+.rg-katana { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; }
+@media (max-width: 760px) { .rg-katana { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); } }
+.rg-katana-btn { min-height: 44px; font-weight: 700; }
+.rg-katana-btn.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+
+.rg-details summary { cursor: pointer; padding: 2px; }
+.rg-programs { margin-top: 8px; }
+.rg-programs-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.rg-programs input, #rgKatanaCh { width: 52px; background: var(--bg); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 4px 6px; }
+
+.rg-links { display: flex; flex-direction: column; gap: 6px; }
+.rg-link { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-elev-2); font-size: 12px; }
+
+.rg-mappings { display: flex; flex-direction: column; gap: 6px; }
+.rg-mapping { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-elev-2); font-size: 12px; }
+.rg-mapping .icon-btn { margin-left: auto; }
+.rg-trigger { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 110px; }
+#rgLearn.learning { background: var(--amber, #e0a458); border-color: var(--amber, #e0a458); }

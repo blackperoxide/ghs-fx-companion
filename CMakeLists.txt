@@ -67,6 +67,7 @@ target_sources(GHSFXCompanion PRIVATE
     Source/VoiceEngine.cpp
     Source/FlipEngine.cpp
     Source/ChordEngine.cpp
+    Source/MidiLink.cpp
 )
 
 # plugin_database.json: the same categorized real-plugin database the

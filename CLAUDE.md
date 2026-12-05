@@ -1,6 +1,32 @@
 # Handoff: GHS FX Companion
 
-## Newest work: Chords pane in Launchpad (branch `ghs-studio-full`, 2026-12-05)
+## Newest work: MIDI Link / Rig pane (branch `ghs-studio-full`, 2026-12-05)
+`Source/MidiLink.*` + a third Launchpad sub-pane, "Rig". The user's rig: BOSS Katana Mk2 whose
+USB goes through a CME WIDI Uhost (Bluetooth MIDI - user reports say this works with a
+Katana-100 Mk2), a CME WIDI Jack for pedals/controllers, and Tone Ninja (independent Katana
+editor/librarian app, Bluetooth or direct USB on Mac/iPad) for editing tones. Division of
+labour: Tone Ninja edits tones; GHS only switches Katana channels and takes pedal input.
+- One `MidiLink::Hub` per process (SharedResourcePointer, like Console 1's DeviceHub): owns one
+  input + one output port by name, reconnects every 2 s (Bluetooth ports come and go), settings
+  in `~/Library/Application Support/GHS FX Companion/MidiLink.json` (rig-level, not per song).
+- In: learn (press a pedal) -> action: chord pad (held), chord loop toggle, chords all-off, Flip
+  again/reverse/back/heart/play, Rack slot bypass, next/previous Rack preset, Katana channel.
+  Notes, CCs (>=64 = pressed) and Program Changes; toggles fire on press only. Actions go to the
+  instance whose window opened most recently (`claim`).
+- Out: Program Change per Katana channel (Panel, A1-A4, B1-B4), MIDI channel + program numbers
+  editable. Defaults 0-8 are a GUESS - no official Katana Mk2 PC table was found; the user must
+  confirm on the amp. Rack chain presets can be linked to a channel (sent on preset load).
+- Caveat told to the user: a Bluetooth MIDI adapter usually holds one connection, so Tone Ninja
+  on the phone and GHS on the Mac probably can't both use the Uhost at once; with the amp on the
+  Mac, CoreMIDI lets both apps share the port.
+VERIFIED here: compiles against JUCE 8.0.4 (Linux); a 17-check hub test passed (learn, press vs
+release, channel matching, relearn replaces, owner claim/fallback, settings persist). Rig pane
+rendered in Chromium (desktop + phone, no errors). NOT verified: real Bluetooth/USB MIDI ports,
+the Katana's actual response to Program Changes, macOS.
+Paused, not started: the Wi-Fi phone remote (option 2 from the iOS question) - user interrupted
+it for this; next up.
+
+## Chords pane in Launchpad (branch `ghs-studio-full`, 2026-12-05)
 `Source/ChordEngine.*` + the Chords sub-pane in `Resources/webui/launchpad.js/.css`. Rule-based,
 no AI. Key + scale (Major/Minor/Dorian/Mixolydian/Harmonic minor/Phrygian) gives 7 in-key pads
 + 6 borrowed "colour" pads (major keys: iv bVI bVII II bIII III; minor keys: IV V bII I II

@@ -10,6 +10,7 @@
 #include "VoiceEngine.h"
 #include "FlipEngine.h"
 #include "ChordEngine.h"
+#include "MidiLink.h"
 
 /**
  * Milestone 2: this processor hosts a bounded rack of third-party plugins in
@@ -194,7 +195,15 @@ public:
     /** Chords: rule-based chord pads / one-finger chords into one Rack slot (see ChordEngine.h). */
     Chords::Engine& getChords() { return chords; }
 
+    /** MIDI Link (see MidiLink.h): pedals in, Katana channel changes out. One hub per process. */
+    MidiLink::Hub& getMidiLink() { return *midiLink; }
+
 private:
+    /** A learned pedal/controller action, on the message thread (MidiLink::Hub calls it). */
+    void performMidiLinkAction(MidiLink::Action, int arg, bool pressed);
+    juce::SharedResourcePointer<MidiLink::Hub> midiLink;
+    juce::String currentPresetName; // for pedal next/previous preset
+
     Chords::Engine chords;
     std::array<juce::MidiBuffer, maxChainSlots> chordMidi; // this block's chord notes, per slot
     juce::MidiBuffer slotMidiScratch; // a slot's merged MIDI when it gets more than one source

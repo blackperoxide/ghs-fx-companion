@@ -152,6 +152,7 @@ private:
     std::unique_ptr<juce::FileChooser> studioFileChooser;
     std::unique_ptr<juce::FileChooser> chordFileChooser;
     int toneTickDivider = 0;
+    int midiLinkTickDivider = 0;
 
     juce::WebBrowserComponent::Options& addRiffHouseFunctions(juce::WebBrowserComponent::Options& options);
     juce::WebBrowserComponent::Options& addStudioFunctions(juce::WebBrowserComponent::Options& options);
@@ -160,6 +161,8 @@ private:
     juce::WebBrowserComponent::Options& addVoiceFunctions(juce::WebBrowserComponent::Options& options);
     juce::WebBrowserComponent::Options& addFlipFunctions(juce::WebBrowserComponent::Options& options);
     juce::WebBrowserComponent::Options& addChordFunctions(juce::WebBrowserComponent::Options& options);
+    juce::WebBrowserComponent::Options& addMidiLinkFunctions(juce::WebBrowserComponent::Options& options);
+    juce::var handleMlGetState();
     juce::var handleChGetState();
     void handleChImportLibrary(juce::WebBrowserComponent::NativeFunctionCompletion completion);
 

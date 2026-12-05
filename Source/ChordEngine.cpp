@@ -453,6 +453,14 @@ namespace Chords
 
     void Engine::stopProgression() noexcept { push(EventType::loopStop, -1); }
 
+    void Engine::toggleProgressionLoop() noexcept
+    {
+        if (liveLoopStep.load() >= 0)
+            push(EventType::loopStop, -1);
+        else if (progressionLength.load() > 0)
+            push(EventType::loopStart, -1);
+    }
+
     // ------------------------------------------------------------ library
 
     int Engine::importLibrary(const juce::Array<juce::File>& midiFiles)

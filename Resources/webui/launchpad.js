@@ -430,6 +430,278 @@
 })();
 
 /* ============================================================
+   Launchpad - Rig pane: MIDI Link (Source/MidiLink.*). Pedals and
+   controllers in (incl. Bluetooth MIDI via a CME WIDI), Program
+   Changes out to a BOSS Katana's channels. Tone editing stays in
+   the amp's own editor app - this only switches channels.
+   ============================================================ */
+
+(function () {
+  const ACTIONS = [
+    { id: "chordPad", label: "Chord pad (held)", arg: "pad" },
+    { id: "chordLoop", label: "Chord loop on/off" },
+    { id: "chordAllOff", label: "Chords: all notes off" },
+    { id: "flip", label: "Flip again" },
+    { id: "flipReverse", label: "Flip: reverse" },
+    { id: "flipBack", label: "Flip: back" },
+    { id: "flipHeart", label: "Flip: heart" },
+    { id: "flipPlay", label: "Flip: play/stop" },
+    { id: "rackBypass", label: "Bypass Rack slot", arg: "slot" },
+    { id: "presetNext", label: "Next Rack preset" },
+    { id: "presetPrev", label: "Previous Rack preset" },
+    { id: "katanaChannel", label: "Katana channel", arg: "katana" },
+  ];
+
+  const RG = { state: null, root: null };
+  window.RG = RG;
+  const $ = (id) => document.getElementById(id);
+
+  function option(value, text) {
+    const o = document.createElement("option");
+    o.value = String(value);
+    o.textContent = text;
+    return o;
+  }
+
+  function build(root) {
+    root.innerHTML = `
+      <div class="fl-row">
+        <label>Pedals / controller in <select id="rgIn" class="select"></select></label>
+        <span class="rg-dot" id="rgInDot"></span>
+        <label>Amp out <select id="rgOut" class="select"></select></label>
+        <span class="rg-dot" id="rgOutDot"></span>
+        <button id="rgRefresh" class="btn btn-ghost small">Refresh ports</button>
+      </div>
+      <p class="muted small rg-help">Bluetooth MIDI (a CME WIDI Jack or WIDI Uhost) shows up here once it's paired on this Mac:
+        Audio MIDI Setup &rarr; Window &rarr; Show MIDI Studio &rarr; Bluetooth. Ports that drop out reconnect on their own.</p>
+
+      <div class="ch-section">
+        <div class="ch-section-head"><span>Katana channel</span><span class="muted small">edit tones in your amp app (e.g. Tone Ninja) - GHS just switches channels</span></div>
+        <div class="rg-katana" id="rgKatana"></div>
+        <details class="rg-details">
+          <summary class="muted small">Program numbers (a starting guess - press each button and check your amp, then fix any that land on the wrong channel)</summary>
+          <div class="fl-row rg-programs">
+            <label>MIDI channel <input type="number" id="rgKatanaCh" min="1" max="16" step="1" /></label>
+            <div id="rgPrograms" class="rg-programs-list"></div>
+          </div>
+        </details>
+      </div>
+
+      <div class="ch-section">
+        <div class="ch-section-head"><span>Rack presets &rarr; Katana</span><span class="muted small">loading a preset switches the amp too</span></div>
+        <div id="rgLinks" class="rg-links"></div>
+      </div>
+
+      <div class="ch-section">
+        <div class="ch-section-head"><span>Pedal actions</span><span class="muted small">pick an action, press Learn, then press the pedal</span></div>
+        <div class="fl-row">
+          <select id="rgAction" class="select"></select>
+          <select id="rgArg" class="select"></select>
+          <button id="rgLearn" class="btn btn-primary small">Learn</button>
+          <span class="fl-spacer"></span>
+          <span class="muted small" id="rgHeard"></span>
+        </div>
+        <div id="rgMappings" class="rg-mappings"></div>
+      </div>
+    `;
+    ACTIONS.forEach((a) => $("rgAction").appendChild(option(a.id, a.label)));
+  }
+
+  function argOptions(kind) {
+    const st = RG.state || {};
+    if (kind === "pad") return (st.chordPads || []).map((label, i) => [i, label]);
+    if (kind === "slot") return (st.slots || []).map((name, i) => [i, "Slot " + (i + 1) + (name ? ": " + name : " (empty)")]);
+    if (kind === "katana") return (st.katanaNames || []).map((n, i) => [i, n]);
+    return [];
+  }
+
+  function fillArgSelect() {
+    const action = ACTIONS.find((a) => a.id === $("rgAction").value) || ACTIONS[0];
+    const sel = $("rgArg");
+    const prev = sel.value;
+    sel.innerHTML = "";
+    const opts = argOptions(action.arg);
+    opts.forEach(([v, t]) => sel.appendChild(option(v, t)));
+    sel.style.display = opts.length ? "" : "none";
+    if (opts.some(([v]) => String(v) === prev)) sel.value = prev;
+  }
+
+  function describeAction(id, arg) {
+    const a = ACTIONS.find((x) => x.id === id);
+    if (!a) return id;
+    if (!a.arg) return a.label;
+    const match = argOptions(a.arg).find(([v]) => v === arg);
+    return a.label.replace(" (held)", "") + ": " + (match ? match[1] : arg);
+  }
+
+  async function apply(promise) {
+    const st = await promise;
+    if (st && typeof st === "object") { RG.state = st; render(); }
+  }
+
+  function wire() {
+    const sendDevices = () => apply(callNative("mlSetDevices", $("rgIn").value, $("rgOut").value));
+    $("rgIn").addEventListener("change", sendDevices);
+    $("rgOut").addEventListener("change", sendDevices);
+    $("rgRefresh").addEventListener("click", refresh);
+    $("rgAction").addEventListener("change", fillArgSelect);
+    $("rgLearn").addEventListener("click", () => {
+      if (RG.state && RG.state.learning) { apply(callNative("mlCancelLearn")); return; }
+      const action = $("rgAction").value;
+      const needsArg = (ACTIONS.find((a) => a.id === action) || {}).arg;
+      apply(callNative("mlLearn", action, needsArg ? parseInt($("rgArg").value, 10) || 0 : 0));
+    });
+    $("rgKatanaCh").addEventListener("change", sendKatanaConfig);
+  }
+
+  function sendKatanaConfig() {
+    const ch = parseInt($("rgKatanaCh").value, 10) || 1;
+    const programs = Array.from(document.querySelectorAll("#rgPrograms input")).map((i) => parseInt(i.value, 10) || 0);
+    apply(callNative("mlSetKatana", ch, programs));
+  }
+
+  function render() {
+    const st = RG.state;
+    if (!st) return;
+
+    const fillPorts = (id, list, current) => {
+      const sel = $(id);
+      sel.innerHTML = "";
+      sel.appendChild(option("", "None"));
+      list.forEach((n) => sel.appendChild(option(n, n)));
+      if (current && !list.includes(current)) sel.appendChild(option(current, current + " (not connected)"));
+      sel.value = current || "";
+    };
+    fillPorts("rgIn", st.inputs || [], st.input);
+    fillPorts("rgOut", st.outputs || [], st.output);
+    setDots(st);
+
+    const kat = $("rgKatana");
+    kat.innerHTML = "";
+    (st.katanaNames || []).forEach((name, i) => {
+      const b = document.createElement("button");
+      b.className = "btn btn-ghost rg-katana-btn" + (st.katanaCurrent === i ? " on" : "");
+      b.textContent = name;
+      b.dataset.index = String(i);
+      b.title = "Send Program Change " + st.katanaPrograms[i] + " on MIDI channel " + st.katanaMidiChannel;
+      b.addEventListener("click", async () => {
+        if (await callNative("mlSendKatana", i)) {
+          kat.querySelectorAll(".rg-katana-btn").forEach((o) => o.classList.toggle("on", o === b));
+        }
+      });
+      kat.appendChild(b);
+    });
+
+    $("rgKatanaCh").value = String(st.katanaMidiChannel || 1);
+    const progs = $("rgPrograms");
+    progs.innerHTML = "";
+    (st.katanaNames || []).forEach((name, i) => {
+      const l = document.createElement("label");
+      l.textContent = name + " ";
+      const input = document.createElement("input");
+      input.type = "number"; input.min = "0"; input.max = "127"; input.step = "1";
+      input.value = String(st.katanaPrograms[i]);
+      input.addEventListener("change", sendKatanaConfig);
+      l.appendChild(input);
+      progs.appendChild(l);
+    });
+
+    const links = $("rgLinks");
+    links.innerHTML = "";
+    if (!(st.presets || []).length) {
+      const e = document.createElement("span");
+      e.className = "muted small";
+      e.textContent = "No Rack presets saved yet (Rack tab → Save...).";
+      links.appendChild(e);
+    }
+    (st.presets || []).forEach((preset) => {
+      const row = document.createElement("label");
+      row.className = "rg-link";
+      const name = document.createElement("span");
+      name.textContent = preset;
+      const sel = document.createElement("select");
+      sel.className = "select";
+      sel.appendChild(option(-1, "—"));
+      (st.katanaNames || []).forEach((n, i) => sel.appendChild(option(i, n)));
+      const linked = st.presetLinks ? st.presetLinks[preset] : undefined;
+      sel.value = String(linked === undefined ? -1 : linked);
+      sel.addEventListener("change", () => apply(callNative("mlLinkPreset", preset, parseInt(sel.value, 10))));
+      row.append(name, sel);
+      links.appendChild(row);
+    });
+
+    fillArgSelect();
+    renderLearn(st);
+
+    const maps = $("rgMappings");
+    maps.innerHTML = "";
+    if (!(st.mappings || []).length) {
+      const e = document.createElement("span");
+      e.className = "muted small";
+      e.textContent = "No pedals learned yet.";
+      maps.appendChild(e);
+    }
+    (st.mappings || []).forEach((m, i) => {
+      const row = document.createElement("div");
+      row.className = "rg-mapping";
+      const trig = document.createElement("span");
+      trig.className = "rg-trigger";
+      trig.textContent = m.trigger;
+      const arrow = document.createElement("span");
+      arrow.className = "muted";
+      arrow.textContent = "→";
+      const act = document.createElement("span");
+      act.textContent = describeAction(m.action, m.arg);
+      const x = document.createElement("button");
+      x.className = "icon-btn danger";
+      x.textContent = "✕";
+      x.title = "Forget this pedal";
+      x.addEventListener("click", () => apply(callNative("mlRemoveMapping", i)));
+      row.append(trig, arrow, act, x);
+      maps.appendChild(row);
+    });
+  }
+
+  function setDots(live) {
+    $("rgInDot").className = "rg-dot" + (live.inputOpen ? " ok" : "");
+    $("rgInDot").title = live.inputOpen ? "Connected" : "Not connected";
+    $("rgOutDot").className = "rg-dot" + (live.outputOpen ? " ok" : "");
+    $("rgOutDot").title = live.outputOpen ? "Connected" : "Not connected";
+  }
+
+  function renderLearn(live) {
+    $("rgLearn").textContent = live.learning ? "Cancel" : "Learn";
+    $("rgLearn").classList.toggle("learning", !!live.learning);
+    $("rgHeard").textContent = live.learning ? "Press the pedal now..." : (live.lastHeard ? "Last heard: " + live.lastHeard : "");
+  }
+
+  function onLive(live) {
+    if (!live || !RG.state || !RG.root || !RG.root.classList.contains("on")) return;
+    const learnJustFinished = RG.state.learning && !live.learning;
+    const countChanged = live.mappingCount !== (RG.state.mappings || []).length;
+    Object.assign(RG.state, { learning: live.learning, lastHeard: live.lastHeard, inputOpen: live.inputOpen, outputOpen: live.outputOpen });
+    setDots(live);
+    renderLearn(live);
+    if (live.katanaCurrent !== RG.state.katanaCurrent) {
+      RG.state.katanaCurrent = live.katanaCurrent;
+      RG.root.querySelectorAll(".rg-katana-btn").forEach((b) => b.classList.toggle("on", parseInt(b.dataset.index, 10) === live.katanaCurrent));
+    }
+    if (learnJustFinished || countChanged) refresh();
+  }
+
+  async function refresh() { await apply(callNative("mlGetState")); }
+  RG.refresh = refresh;
+
+  RG.init = function (root) {
+    RG.root = root;
+    build(root);
+    wire();
+    onNative("mlLive", onLive);
+    refresh();
+  };
+})();
+
+/* ============================================================
    Launchpad - Flip pane: rule-based sample flipping (chop/
    reverse/resequence/pitch) on a user's own loaded audio. No
    generative AI. Talks to the C++ engine (Source/FlipEngine.*)
@@ -467,6 +739,7 @@
       <nav class="fl-subnav">
         <button data-pane="flip" class="on">Flip</button>
         <button data-pane="chords">Chords</button>
+        <button data-pane="rig">Rig</button>
       </nav>
 
       <section class="fl-pane on" id="flPaneFlip">
@@ -512,18 +785,20 @@
       </section>
 
       <section class="fl-pane" id="flPaneChords"></section>
+      <section class="fl-pane" id="flPaneRig"></section>
     `;
   }
 
   function initSubnav() {
     const buttons = Array.from(document.querySelectorAll(".fl-subnav button"));
-    const panes = { flip: document.getElementById("flPaneFlip"), chords: document.getElementById("flPaneChords") };
+    const panes = { flip: document.getElementById("flPaneFlip"), chords: document.getElementById("flPaneChords"), rig: document.getElementById("flPaneRig") };
     buttons.forEach((b) => {
       if (b.disabled) return;
       b.addEventListener("click", () => {
         buttons.forEach((o) => o.classList.toggle("on", o === b));
         Object.entries(panes).forEach(([k, el]) => el.classList.toggle("on", k === b.dataset.pane));
         if (b.dataset.pane === "chords" && window.CH) window.CH.refresh(); // Rack slots may have changed
+        if (b.dataset.pane === "rig" && window.RG) window.RG.refresh(); // MIDI ports may have changed
       });
     });
   }
@@ -655,6 +930,7 @@
     onNative("flipLive", onLive);
     refresh();
     if (window.CH) window.CH.init(document.getElementById("flPaneChords"));
+    if (window.RG) window.RG.init(document.getElementById("flPaneRig"));
   }
 
   if (document.readyState === "loading") {

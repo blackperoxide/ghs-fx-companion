@@ -169,6 +169,7 @@ GHSFXCompanionEditor::GHSFXCompanionEditor(GHSFXCompanionProcessor& p)
     addVoiceFunctions(options);
     addFlipFunctions(options);
     addChordFunctions(options);
+    addMidiLinkFunctions(options);
 
     webView = std::make_unique<SinglePageBrowser>(options);
     addAndMakeVisible(*webView);
@@ -181,6 +182,7 @@ GHSFXCompanionEditor::GHSFXCompanionEditor(GHSFXCompanionProcessor& p)
     // Opening a GHS window is the natural "I'm working on this track now" signal:
     // this instance takes over the Console 1 (device input + ring/LED feedback).
     ghsProcessor.getConsole1().takeControl();
+    ghsProcessor.getMidiLink().claim(&ghsProcessor); // pedals drive this instance now
 }
 
 GHSFXCompanionEditor::~GHSFXCompanionEditor()
@@ -215,6 +217,8 @@ void GHSFXCompanionEditor::timerCallback()
     webView->emitEventIfBrowserIsVisible("voiceLive", ghsProcessor.getVoice().getLiveState());
     webView->emitEventIfBrowserIsVisible("flipLive", ghsProcessor.getFlip().getLiveState());
     webView->emitEventIfBrowserIsVisible("chordsLive", ghsProcessor.getChords().getLiveState());
+    if (++midiLinkTickDivider % 6 == 0) // 5 Hz is plenty for "heard: CC 20"
+        webView->emitEventIfBrowserIsVisible("mlLive", ghsProcessor.getMidiLink().getLiveState());
 
     if (!ghsProcessor.isCapturingTone() || ++toneTickDivider % 6 != 0)
         return;
@@ -1151,6 +1155,87 @@ juce::var GHSFXCompanionEditor::handleChGetState()
     }
     if (auto* obj = state.getDynamicObject())
         obj->setProperty("slots", slots);
+    return state;
+}
+
+// ============================== MIDI Link ===================================
+
+juce::WebBrowserComponent::Options& GHSFXCompanionEditor::addMidiLinkFunctions(juce::WebBrowserComponent::Options& options)
+{
+    using Args = const juce::Array<juce::var>&;
+    using Done = juce::WebBrowserComponent::NativeFunctionCompletion;
+
+    options = options
+        .withNativeFunction("mlGetState", [this](Args, Done done) { done(handleMlGetState()); })
+        .withNativeFunction("mlSetDevices", [this](Args a, Done done)
+        {
+            ghsProcessor.getMidiLink().setDevices(a.size() > 0 ? a[0].toString() : juce::String(),
+                                                  a.size() > 1 ? a[1].toString() : juce::String());
+            done(handleMlGetState());
+        })
+        .withNativeFunction("mlLearn", [this](Args a, Done done)
+        {
+            const auto action = MidiLink::actionFromId(a.size() > 0 ? a[0].toString() : juce::String());
+            if (action != MidiLink::Action::numActions)
+                ghsProcessor.getMidiLink().startLearn(action, a.size() > 1 ? (int) a[1] : 0);
+            done(handleMlGetState());
+        })
+        .withNativeFunction("mlCancelLearn", [this](Args, Done done) { ghsProcessor.getMidiLink().cancelLearn(); done(handleMlGetState()); })
+        .withNativeFunction("mlRemoveMapping", [this](Args a, Done done)
+        {
+            if (a.size() > 0) ghsProcessor.getMidiLink().removeMapping((int) a[0]);
+            done(handleMlGetState());
+        })
+        .withNativeFunction("mlSetKatana", [this](Args a, Done done)
+        {
+            std::array<int, MidiLink::numKatanaChannels> programs {};
+            for (int i = 0; i < MidiLink::numKatanaChannels; ++i)
+                programs[(size_t) i] = i;
+            if (a.size() > 1)
+                if (const auto* arr = a[1].getArray())
+                    for (int i = 0; i < MidiLink::numKatanaChannels && i < arr->size(); ++i)
+                        programs[(size_t) i] = (int) (*arr)[i];
+            ghsProcessor.getMidiLink().setKatanaConfig(a.size() > 0 ? (int) a[0] : 1, programs);
+            done(handleMlGetState());
+        })
+        .withNativeFunction("mlSendKatana", [this](Args a, Done done)
+        {
+            const bool sent = a.size() > 0 && ghsProcessor.getMidiLink().sendKatanaChannel((int) a[0]);
+            if (!sent)
+                emitToast("No MIDI output open - pick your amp's port under MIDI Link first.", "error");
+            done(sent);
+        })
+        .withNativeFunction("mlLinkPreset", [this](Args a, Done done)
+        {
+            if (a.size() > 1) ghsProcessor.getMidiLink().linkPreset(a[0].toString(), (int) a[1]);
+            done(handleMlGetState());
+        });
+    return options;
+}
+
+juce::var GHSFXCompanionEditor::handleMlGetState()
+{
+    auto state = ghsProcessor.getMidiLink().getState();
+    if (auto* obj = state.getDynamicObject())
+    {
+        juce::Array<juce::var> presets;
+        for (const auto& name : ghsProcessor.getChainPresetNames())
+            presets.add(name);
+        obj->setProperty("presets", presets);
+
+        juce::Array<juce::var> slots;
+        for (int i = 0; i < GHSFXCompanionProcessor::maxChainSlots; ++i)
+        {
+            auto* p = ghsProcessor.getPluginInSlot(i);
+            slots.add(p != nullptr ? juce::var(p->getName()) : juce::var());
+        }
+        obj->setProperty("slots", slots);
+
+        juce::Array<juce::var> pads;
+        for (const auto& pad : *ghsProcessor.getChords().getState().getProperty("pads", juce::var()).getArray())
+            pads.add(pad.getProperty("numeral", "").toString() + " " + pad.getProperty("name", "").toString());
+        obj->setProperty("chordPads", pads);
+    }
     return state;
 }
 

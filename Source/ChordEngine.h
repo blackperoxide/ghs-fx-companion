@@ -96,6 +96,8 @@ namespace Chords
         void allOff() noexcept;
         void playProgression(const juce::Array<int>& pads, int barsPerChord) noexcept;
         void stopProgression() noexcept;
+        /** Starts the last progression sent by playProgression, or stops it if it's playing (for a pedal). */
+        void toggleProgressionLoop() noexcept;
 
         /** Reads chords out of MIDI files (notes that start together = one chord)
             and appends them as Library pads until all 16 are used. Returns how many were added. */
