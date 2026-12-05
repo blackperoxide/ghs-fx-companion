@@ -168,6 +168,7 @@ GHSFXCompanionEditor::GHSFXCompanionEditor(GHSFXCompanionProcessor& p)
     addConsole1Functions(options);
     addVoiceFunctions(options);
     addFlipFunctions(options);
+    addChordFunctions(options);
 
     webView = std::make_unique<SinglePageBrowser>(options);
     addAndMakeVisible(*webView);
@@ -213,6 +214,7 @@ void GHSFXCompanionEditor::timerCallback()
     webView->emitEventIfBrowserIsVisible("c1Live", ghsProcessor.getConsole1().getLiveState());
     webView->emitEventIfBrowserIsVisible("voiceLive", ghsProcessor.getVoice().getLiveState());
     webView->emitEventIfBrowserIsVisible("flipLive", ghsProcessor.getFlip().getLiveState());
+    webView->emitEventIfBrowserIsVisible("chordsLive", ghsProcessor.getChords().getLiveState());
 
     if (!ghsProcessor.isCapturingTone() || ++toneTickDivider % 6 != 0)
         return;
@@ -1025,6 +1027,131 @@ void GHSFXCompanionEditor::handleVcSetTargetSlot(const juce::Array<juce::var>& a
 {
     if (args.size() < 1) return;
     ghsProcessor.getVoice().setTargetSlot((int) args[0]);
+}
+
+// ============================== Chords ======================================
+
+namespace
+{
+    juce::Array<int> toIntArray(const juce::var& v)
+    {
+        juce::Array<int> out;
+        if (auto* arr = v.getArray())
+            for (const auto& item : *arr)
+                out.add((int) item);
+        return out;
+    }
+}
+
+juce::WebBrowserComponent::Options& GHSFXCompanionEditor::addChordFunctions(juce::WebBrowserComponent::Options& options)
+{
+    using Args = const juce::Array<juce::var>&;
+    using Done = juce::WebBrowserComponent::NativeFunctionCompletion;
+
+    options = options
+        .withNativeFunction("chGetState", [this](Args, Done done) { done(handleChGetState()); })
+        .withNativeFunction("chSetSettings", [this, &chords = ghsProcessor.getChords()](Args a, Done done)
+        {
+            if (a.size() >= 1 && a[0].isObject())
+            {
+                auto s = chords.getSettings();
+                const auto& v = a[0];
+                s.root = (int) v.getProperty("root", s.root);
+                s.scale = (int) v.getProperty("scale", s.scale);
+                s.chordType = (int) v.getProperty("chordType", s.chordType);
+                s.voicing = (int) v.getProperty("voicing", s.voicing);
+                s.octave = (int) v.getProperty("octave", s.octave);
+                s.smooth = (bool) v.getProperty("smooth", s.smooth);
+                s.velocity = (int) v.getProperty("velocity", s.velocity);
+                chords.setSettings(s);
+            }
+            done(handleChGetState());
+        })
+        .withNativeFunction("chSetTargetSlot", [&chords = ghsProcessor.getChords()](Args a, Done done)
+        {
+            if (a.size() >= 1) chords.setTargetSlot((int) a[0]);
+            done({});
+        })
+        .withNativeFunction("chSetOneFinger", [&chords = ghsProcessor.getChords()](Args a, Done done)
+        {
+            if (a.size() >= 1) chords.setOneFinger((bool) a[0]);
+            done({});
+        })
+        .withNativeFunction("chPadDown", [&chords = ghsProcessor.getChords()](Args a, Done done) { if (a.size() >= 1) chords.padDown((int) a[0]); done({}); })
+        .withNativeFunction("chPadUp", [&chords = ghsProcessor.getChords()](Args a, Done done) { if (a.size() >= 1) chords.padUp((int) a[0]); done({}); })
+        .withNativeFunction("chAllOff", [&chords = ghsProcessor.getChords()](Args, Done done) { chords.allOff(); done({}); })
+        .withNativeFunction("chPlayProgression", [&chords = ghsProcessor.getChords()](Args a, Done done)
+        {
+            if (a.size() >= 1)
+                chords.playProgression(toIntArray(a[0]), a.size() >= 2 ? (int) a[1] : 1);
+            done({});
+        })
+        .withNativeFunction("chStopProgression", [&chords = ghsProcessor.getChords()](Args, Done done) { chords.stopProgression(); done({}); })
+        .withNativeFunction("chImportLibrary", [this](Args, Done done) { handleChImportLibrary(std::move(done)); })
+        .withNativeFunction("chClearLibrary", [this, &chords = ghsProcessor.getChords()](Args, Done done) { chords.clearLibrary(); done(handleChGetState()); })
+        .withNativeFunction("chRemoveLibraryPad", [this, &chords = ghsProcessor.getChords()](Args a, Done done)
+        {
+            if (a.size() >= 1) chords.removeLibraryPad((int) a[0]);
+            done(handleChGetState());
+        })
+        .withNativeFunction("chExportMidi", [this, &chords = ghsProcessor.getChords()](Args a, Done done)
+        {
+            juce::File file;
+            if (a.size() >= 1)
+                file = chords.exportMidi(toIntArray(a[0]), a.size() >= 2 ? (int) a[1] : 1,
+                                         a.size() >= 3 ? a[2].toString() : juce::String());
+            if (file == juce::File())
+                emitToast("Couldn't write the MIDI file.", "error");
+            else
+                emitToast("Saved " + file.getFileName() + " - drag it into your DAW.");
+            done(file == juce::File() ? juce::var() : juce::var(file.getFullPathName()));
+        });
+    return options;
+}
+
+void GHSFXCompanionEditor::handleChImportLibrary(juce::WebBrowserComponent::NativeFunctionCompletion completion)
+{
+    // Point it at a chord pack's MIDI files (several at once is fine).
+    chordFileChooser = std::make_unique<juce::FileChooser>(
+        "Import chords from MIDI files",
+        juce::File::getSpecialLocation(juce::File::userMusicDirectory),
+        "*.mid;*.midi");
+
+    chordFileChooser->launchAsync(
+        juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
+            | juce::FileBrowserComponent::canSelectMultipleItems,
+        [this, completion](const juce::FileChooser& chooser)
+        {
+            const auto files = chooser.getResults();
+            if (!files.isEmpty())
+            {
+                const int added = ghsProcessor.getChords().importLibrary(files);
+                if (added > 0)
+                    emitToast("Added " + juce::String(added) + (added == 1 ? " chord" : " chords") + " to your Library pads.");
+                else
+                    emitToast("No new chords found there (or the 16 Library pads are full).", "error");
+            }
+            completion(handleChGetState());
+        });
+}
+
+juce::var GHSFXCompanionEditor::handleChGetState()
+{
+    auto state = ghsProcessor.getChords().getState();
+    juce::Array<juce::var> slots;
+    for (int i = 0; i < GHSFXCompanionProcessor::maxChainSlots; ++i)
+    {
+        auto* s = new juce::DynamicObject();
+        s->setProperty("index", i);
+        if (auto* p = ghsProcessor.getPluginInSlot(i))
+            s->setProperty("name", p->getName());
+        else
+            s->setProperty("name", juce::var());
+        slots.add(juce::var(s));
+    }
+    if (auto* obj = state.getDynamicObject())
+        obj->setProperty("slots", slots);
+    return state;
 }
 
 // ============================== Flip ========================================

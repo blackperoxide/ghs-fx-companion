@@ -9,6 +9,7 @@
 #include "Console1Engine.h"
 #include "VoiceEngine.h"
 #include "FlipEngine.h"
+#include "ChordEngine.h"
 
 /**
  * Milestone 2: this processor hosts a bounded rack of third-party plugins in
@@ -190,7 +191,13 @@ public:
     /** Flip: rule-based sample flipping (see FlipEngine.h). No host parameters - a scratch/export tool. */
     Flip::Engine& getFlip() { return flip; }
 
+    /** Chords: rule-based chord pads / one-finger chords into one Rack slot (see ChordEngine.h). */
+    Chords::Engine& getChords() { return chords; }
+
 private:
+    Chords::Engine chords;
+    std::array<juce::MidiBuffer, maxChainSlots> chordMidi; // this block's chord notes, per slot
+    juce::MidiBuffer slotMidiScratch; // a slot's merged MIDI when it gets more than one source
     RiffHouse::Engine riffHouse;
     Visuals::Engine visuals;
     juce::AudioParameterFloat* visualIntensityParam = nullptr;

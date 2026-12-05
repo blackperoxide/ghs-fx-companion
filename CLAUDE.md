@@ -1,6 +1,29 @@
 # Handoff: GHS FX Companion
 
-## Newest work: Rack routing - M/S, parallel lanes, sidechain (branch `ghs-studio-full`, 2026-12-02)
+## Newest work: Chords pane in Launchpad (branch `ghs-studio-full`, 2026-12-05)
+`Source/ChordEngine.*` + the Chords sub-pane in `Resources/webui/launchpad.js/.css`. Rule-based,
+no AI. Key + scale (Major/Minor/Dorian/Mixolydian/Harmonic minor/Phrygian) gives 7 in-key pads
++ 6 borrowed "colour" pads (major keys: iv bVI bVII II bIII III; minor keys: IV V bII I II
+vii°) = 13 built-in, plus up to 16 Library pads imported from the user's own MIDI chord packs
+(notes starting within a 32nd = one chord, played exactly as voiced in the file). Chord types:
+triad, 7th, 9th, 11th, 13th, sus2, sus4, add9, 6/9 (scale-stacked; 11ths drop a clashing major
+3rd, 13ths drop the 5th). Voicing close/open/+bass, optional smooth voice leading. Plays into
+one chosen Rack slot (its target follows the plugin on reorder): pads by mouse or computer keys
+(1-7, Q-Y, A-K/Z-,), one-finger mode (the user's MIDI keyboard: scale note -> that chord, host
+notes stripped on that slot only), and a free-running loop of a progression at host tempo.
+Progression ideas + Capture build a strip of up to 8; Export MIDI writes to
+~/Music/GHS/Studio/Chords. Settings + library persist in a `ChordsState` sibling node.
+Processor change: per-slot MIDI is now assembled in a preallocated scratch buffer whenever a
+slot gets more than plain host MIDI (host-only still passes the shared buffer, as before).
+VERIFIED here (first real compiles this project has had in this sandbox): JUCE 8.0.4 cloned to
+a scratch dir; every `Source/*.cpp` passes `g++ -fsyntax-only -Wall` against it on Linux;
+ChordEngine compiled + linked with juce_core/juce_audio_basics and a 20-check test passed (chord
+names/notes for every type, one-finger mapping, no stuck notes over a messy press sequence,
+loop step = exactly one bar, library import, persistence round-trip, MIDI export length). The
+pane was rendered in Chromium against real engine state (desktop + phone width, no errors).
+NOT verified: macOS build (JUCE_MAC paths), real instruments in a DAW, AU/VST3 behaviour.
+
+## Rack routing - M/S, parallel lanes, sidechain (branch `ghs-studio-full`, 2026-12-02)
 Asked for after comparing against Nuro's Blockchain Ultra: real multi-FX reach out of the
 user's *own* plugin library. Three per-slot controls on each Rack card, all in
 `Source/PluginProcessor.*` (`processSlot` is now the one place a slot gets processed):
@@ -58,11 +81,8 @@ run. First job when tested: run it for real, report back wall-clock time for the
 ## Also in flight this session (a unified "Studio Launchpad" push, in this order)
 1. Vocal Chain - done.
 2. Flip (above) - done.
-3. A chord-pad grid (oneplugin.ai's "One Chords" concept, rule-based progressions -> MIDI,
-   not the AI beat-maker side of that product) - next. Lands as the Launchpad tab's second
-   sub-pane (the "Chords" button is already there, disabled, next to Flip). Reuses Voice's
-   per-slot MIDI targeting.
-4. Voice latency tuning (v1 is ~90-150ms, stated honestly in its own plan).
+3. Chord-pad grid - done (see top).
+4. Voice latency tuning (v1 is ~90-150ms, stated honestly in its own plan) - next.
 5. Voice v2: a trainable vocal-percussion rhythm classifier (deferred from v1 on purpose -
    genuinely new ML work, not a quick add; gets its own planning pass when its turn comes).
 

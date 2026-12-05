@@ -150,6 +150,7 @@ private:
     std::unique_ptr<juce::FileChooser> flipFileChooser;
     std::unique_ptr<juce::FileChooser> riffFileChooser;
     std::unique_ptr<juce::FileChooser> studioFileChooser;
+    std::unique_ptr<juce::FileChooser> chordFileChooser;
     int toneTickDivider = 0;
 
     juce::WebBrowserComponent::Options& addRiffHouseFunctions(juce::WebBrowserComponent::Options& options);
@@ -158,6 +159,9 @@ private:
     juce::WebBrowserComponent::Options& addConsole1Functions(juce::WebBrowserComponent::Options& options);
     juce::WebBrowserComponent::Options& addVoiceFunctions(juce::WebBrowserComponent::Options& options);
     juce::WebBrowserComponent::Options& addFlipFunctions(juce::WebBrowserComponent::Options& options);
+    juce::WebBrowserComponent::Options& addChordFunctions(juce::WebBrowserComponent::Options& options);
+    juce::var handleChGetState();
+    void handleChImportLibrary(juce::WebBrowserComponent::NativeFunctionCompletion completion);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GHSFXCompanionEditor)
 };

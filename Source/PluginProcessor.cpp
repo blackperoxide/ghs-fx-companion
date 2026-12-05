@@ -131,6 +131,10 @@ void GHSFXCompanionProcessor::prepareToPlay(double sampleRate, int samplesPerBlo
     visuals.prepare(sampleRate, samplesPerBlock);
     voice.prepare(sampleRate, samplesPerBlock, maxChainSlots);
     flip.prepare(sampleRate);
+    chords.prepare(sampleRate, samplesPerBlock);
+    for (auto& m : chordMidi)
+        m.ensureSize(1024);
+    slotMidiScratch.ensureSize(4096);
 
     // Parallel-lane scratch buffers and alignment delays, allocated here so the
     // audio thread never has to (up to 1 s of per-lane latency difference).
@@ -200,6 +204,16 @@ void GHSFXCompanionProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     juce::MidiBuffer voiceMidi;
     voice.drainPendingMidiInto(voiceMidi);
     const int voiceTarget = voice.getTargetSlot();
+
+    // Chords: pad presses, one-finger chords from the host MIDI, the loop audition.
+    double bpm = 0.0;
+    if (auto* playHead = getPlayHead())
+        if (const auto position = playHead->getPosition())
+            if (const auto hostBpm = position->getBpm())
+                bpm = *hostBpm;
+    for (auto& m : chordMidi)
+        m.clear();
+    chords.process(midiMessages, chordMidi.data(), maxChainSlots, buffer.getNumSamples(), bpm);
 
     // The chain. With no lane-tagged slot loaded it's the plain series rack:
     // one buffer threaded through every slot in order. Otherwise the parallel
@@ -301,25 +315,34 @@ void GHSFXCompanionProcessor::processSlot(int index, juce::AudioBuffer<float>& a
         }
     }
 
-    if (wantsHostMidi && isVoiceTarget)
-    {
-        juce::MidiBuffer merged;
-        merged.addEvents(hostMidi, 0, numSamples, 0);
-        merged.addEvents(voiceMidi, 0, numSamples, 0);
-        slot.plugin->processBlock(target, merged);
-    }
-    else if (wantsHostMidi)
+    // Host MIDI alone goes in as the shared buffer, exactly as before (so a MIDI
+    // effect's output still reaches later slots). Anything else - Voice's notes,
+    // Chords' notes, host MIDI with its notes stripped for one-finger chords - is
+    // assembled in a preallocated scratch buffer.
+    const auto& chordsHere = chordMidi[(size_t) index];
+    const bool stripHostNotes = wantsHostMidi && chords.stripsHostNotesFor(index);
+    if (wantsHostMidi && !stripHostNotes && !isVoiceTarget && chordsHere.isEmpty())
     {
         slot.plugin->processBlock(target, hostMidi);
     }
-    else if (isVoiceTarget)
-    {
-        slot.plugin->processBlock(target, voiceMidi);
-    }
     else
     {
-        juce::MidiBuffer none;
-        slot.plugin->processBlock(target, none);
+        slotMidiScratch.clear();
+        if (stripHostNotes)
+        {
+            for (const auto metadata : hostMidi)
+                if (const auto msg = metadata.getMessage(); !msg.isNoteOnOrOff())
+                    slotMidiScratch.addEvent(msg, metadata.samplePosition);
+        }
+        else if (wantsHostMidi)
+        {
+            slotMidiScratch.addEvents(hostMidi, 0, numSamples, 0);
+        }
+        if (isVoiceTarget)
+            slotMidiScratch.addEvents(voiceMidi, 0, numSamples, 0);
+        if (!chordsHere.isEmpty())
+            slotMidiScratch.addEvents(chordsHere, 0, numSamples, 0);
+        slot.plugin->processBlock(target, slotMidiScratch);
     }
 
     if (useWide)
@@ -677,16 +700,21 @@ void GHSFXCompanionProcessor::moveSlot(int fromIndex, int toIndex)
         *s.laneParam = v.lane;
     }
 
-    // Voice's target follows its plugin too.
-    int target = voice.getTargetSlot();
-    if (target == fromIndex)
-        target = toIndex;
-    else if (step > 0 && target > fromIndex && target <= toIndex)
-        target -= 1;
-    else if (step < 0 && target >= toIndex && target < fromIndex)
-        target += 1;
-    if (target != voice.getTargetSlot())
-        voice.setTargetSlot(target);
+    // Voice's and Chords' targets follow their plugin too.
+    const auto followMove = [fromIndex, toIndex, step](int target)
+    {
+        if (target == fromIndex)
+            return toIndex;
+        if (step > 0 && target > fromIndex && target <= toIndex)
+            return target - 1;
+        if (step < 0 && target >= toIndex && target < fromIndex)
+            return target + 1;
+        return target;
+    };
+    if (const int t = followMove(voice.getTargetSlot()); t != voice.getTargetSlot())
+        voice.setTargetSlot(t);
+    if (const int t = followMove(chords.getTargetSlot()); t != chords.getTargetSlot())
+        chords.setTargetSlot(t);
 }
 
 juce::AudioPluginInstance* GHSFXCompanionProcessor::getPluginInSlot(int slotIndex) const
@@ -766,6 +794,10 @@ juce::ValueTree GHSFXCompanionProcessor::chainStateToValueTree()
     voiceState.setProperty("json", juce::JSON::toString(voice.toVar()), nullptr);
     state.addChild(voiceState, -1, nullptr);
 
+    juce::ValueTree chordsState("ChordsState");
+    chordsState.setProperty("json", juce::JSON::toString(chords.toVar()), nullptr);
+    state.addChild(chordsState, -1, nullptr);
+
     juce::ValueTree parallelState("ParallelState");
     for (int lane = 0; lane < maxParallelLanes; ++lane)
         parallelState.setProperty("laneGain" + juce::String(lane), laneGainParams[(size_t) lane]->get(), nullptr);
@@ -802,6 +834,9 @@ void GHSFXCompanionProcessor::applyChainStateValueTree(const juce::ValueTree& st
 
     if (const auto voiceState = state.getChildWithName("VoiceState"); voiceState.isValid())
         voice.fromVar(juce::JSON::parse(voiceState.getProperty("json", "{}").toString()));
+
+    if (const auto chordsState = state.getChildWithName("ChordsState"); chordsState.isValid())
+        chords.fromVar(juce::JSON::parse(chordsState.getProperty("json", "{}").toString()));
 
     if (const auto parallelState = state.getChildWithName("ParallelState"); parallelState.isValid())
     {

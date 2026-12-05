@@ -78,3 +78,74 @@
   border-radius: var(--radius-sm);
   padding: 2px;
 }
+
+/* ---------------- Chords pane ---------------- */
+
+:root { --ch-colour: #e0a458; --ch-library: #b48ce0; }
+
+.ch-settings .select { max-width: 140px; }
+.ch-settings input[type="range"], #flPaneChords input[type="checkbox"] { accent-color: var(--accent); }
+.ch-help, .ch-warn { margin: -4px 2px 0; flex: 0 0 auto; }
+.ch-warn { color: var(--amber, #e0a458); }
+
+.ch-now { font-size: 13px; font-weight: 700; color: var(--text); display: flex; align-items: baseline; gap: 8px; }
+
+.ch-section { display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto; }
+.ch-section-head {
+  display: flex; align-items: center; gap: 10px;
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim);
+}
+.ch-section-head .muted { text-transform: none; letter-spacing: 0; font-weight: 400; }
+
+.ch-pads { display: grid; gap: 8px; }
+.ch-pads-7 { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.ch-pads-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.ch-pads-lib { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); min-height: 34px; align-items: center; }
+@media (max-width: 760px) {
+  .ch-pads-7, .ch-pads-6 { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
+}
+
+.ch-pad {
+  position: relative;
+  appearance: none;
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between;
+  min-height: 70px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  border-top: 3px solid var(--accent);
+  background: var(--bg-elev-2);
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+  transition: background 80ms var(--ease), transform 80ms var(--ease);
+  text-align: left;
+}
+.ch-pad.ch-colour { border-top-color: var(--ch-colour); }
+.ch-pad.ch-library { border-top-color: var(--ch-library); }
+.ch-pad:hover { background: var(--bg-elev); }
+.ch-pad.sounding { background: var(--accent); color: var(--accent-ink); transform: translateY(1px); }
+.ch-pad.ch-colour.sounding { background: var(--ch-colour); }
+.ch-pad.ch-library.sounding { background: var(--ch-library); }
+.ch-pad-num { font-size: 10.5px; color: inherit; opacity: 0.7; }
+.ch-pad-name { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ch-pad-key { position: absolute; right: 8px; bottom: 6px; font-size: 10px; opacity: 0.45; }
+.ch-pad-remove { position: absolute; right: 6px; top: 4px; font-size: 11px; opacity: 0.5; padding: 0 2px; }
+.ch-pad-remove:hover { opacity: 1; }
+
+.ch-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ch-chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+
+.ch-strip { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 28px; }
+.ch-step {
+  font-size: 12px; font-weight: 600;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--accent);
+  background: var(--bg-elev-2);
+}
+.ch-step.ch-colour { border-left-color: var(--ch-colour); }
+.ch-step.ch-library { border-left-color: var(--ch-library); }
+.ch-step.playing { background: var(--accent); color: var(--accent-ink); }
