@@ -161,7 +161,10 @@ const state = {
   captureSeconds: 0,
   searchResults: [],
   justLoadedSlot: -1,
+  parallel: { laneGains: [0, 0, 0], dry: -60 },
 };
+
+const LANE_NAMES = ["Series", "Lane A", "Lane B", "Lane C"];
 
 async function refreshState() {
   const s = await callNative("getState");
@@ -270,12 +273,67 @@ async function loadIntoFirstEmptySlot(identifier) {
 const slotListEl = document.getElementById("slotList");
 let dragSlotIndex = -1;
 
+// Shown only while at least one loaded slot is in a lane: a level for each lane
+// in use, plus the dry (untouched) signal blended back in.
+function renderParallelMix() {
+  const usedLanes = new Set(state.slots.filter((s) => s.name && s.lane > 0).map((s) => s.lane));
+  if (usedLanes.size === 0) return null;
+
+  const bar = document.createElement("div");
+  bar.className = "parallel-mix";
+
+  const title = document.createElement("span");
+  title.className = "parallel-mix-title";
+  title.textContent = "Parallel mix";
+  title.title = "Lanes run side by side from the first lane slot's position, then mix back here. Series slots after that point run after the mix.";
+  bar.appendChild(title);
+
+  const addFader = (label, laneClass, value, min, onInput) => {
+    const wrap = document.createElement("label");
+    wrap.className = "parallel-fader " + laneClass;
+    const name = document.createElement("span");
+    name.textContent = label;
+    const input = document.createElement("input");
+    input.type = "range";
+    input.min = String(min);
+    input.max = "6";
+    input.step = "0.5";
+    input.value = String(value);
+    const readout = document.createElement("span");
+    readout.className = "muted small parallel-db";
+    const show = (v) => { readout.textContent = v <= -60 ? "off" : (v > 0 ? "+" : "") + Number(v).toFixed(1) + " dB"; };
+    show(value);
+    input.addEventListener("input", () => { const v = parseFloat(input.value); show(v); onInput(v); });
+    wrap.appendChild(name);
+    wrap.appendChild(input);
+    wrap.appendChild(readout);
+    bar.appendChild(wrap);
+  };
+
+  addFader("Dry", "lane-dry", state.parallel.dry, -60, (v) => {
+    state.parallel.dry = v;
+    callNative("setParallelDry", v);
+  });
+  [1, 2, 3].filter((lane) => usedLanes.has(lane)).forEach((lane) => {
+    addFader(LANE_NAMES[lane].replace("Lane ", ""), "lane-" + lane, state.parallel.laneGains[lane - 1], -24, (v) => {
+      state.parallel.laneGains[lane - 1] = v;
+      callNative("setLaneGain", lane - 1, v);
+    });
+  });
+
+  return bar;
+}
+
 function renderSlots() {
   slotListEl.innerHTML = "";
 
+  const mix = renderParallelMix();
+  if (mix) slotListEl.appendChild(mix);
+
   for (const slot of state.slots) {
     const card = document.createElement("div");
-    card.className = "slot-card" + (slot.name ? " filled" : "") + (slot.bypassed ? " bypassed" : "");
+    card.className = "slot-card" + (slot.name ? " filled" : "") + (slot.bypassed ? " bypassed" : "")
+      + (slot.name && slot.lane > 0 ? " lane-" + slot.lane : "");
     if (slot.index === state.justLoadedSlot) card.classList.add("just-loaded");
     card.dataset.index = String(slot.index);
 
@@ -304,6 +362,31 @@ function renderSlots() {
     const actions = document.createElement("div");
     actions.className = "slot-actions";
 
+    const midiGroup = document.createElement("div");
+    midiGroup.className = "switch-group";
+    const midiCaption = document.createElement("span");
+    midiCaption.className = "switch-caption muted small";
+    midiCaption.textContent = "MIDI";
+    const midiLabel = document.createElement("label");
+    midiLabel.className = "switch switch-accent";
+    midiLabel.title = "Let this slot receive the host's incoming MIDI (a MIDI keyboard, a MIDI guitar controller, anything routed to this track) - on by default";
+    const midiInput = document.createElement("input");
+    midiInput.type = "checkbox";
+    midiInput.checked = slot.midiEnabled !== false;
+    midiInput.disabled = !slot.name;
+    midiInput.addEventListener("change", () => toggleSlotMidi(slot.index));
+    const midiTrack = document.createElement("span");
+    midiTrack.className = "switch-track";
+    midiLabel.appendChild(midiInput);
+    midiLabel.appendChild(midiTrack);
+    midiGroup.appendChild(midiCaption);
+    midiGroup.appendChild(midiLabel);
+
+    const bypassGroup = document.createElement("div");
+    bypassGroup.className = "switch-group";
+    const bypassCaption = document.createElement("span");
+    bypassCaption.className = "switch-caption muted small";
+    bypassCaption.textContent = "Byp";
     const switchLabel = document.createElement("label");
     switchLabel.className = "switch";
     switchLabel.title = "Bypass this slot";
@@ -316,11 +399,79 @@ function renderSlots() {
     switchTrack.className = "switch-track";
     switchLabel.appendChild(switchInput);
     switchLabel.appendChild(switchTrack);
+    bypassGroup.appendChild(bypassCaption);
+    bypassGroup.appendChild(switchLabel);
+
+    const msGroup = document.createElement("div");
+    msGroup.className = "switch-group";
+    const msCaption = document.createElement("span");
+    msCaption.className = "switch-caption muted small";
+    msCaption.textContent = "M/S";
+    const msLabel = document.createElement("label");
+    msLabel.className = "switch switch-accent";
+    msLabel.title = "Encode to Mid/Side before this slot, decode back to L/R after - off by default";
+    const msInput = document.createElement("input");
+    msInput.type = "checkbox";
+    msInput.checked = !!slot.midSide;
+    msInput.disabled = !slot.name;
+    msInput.addEventListener("change", () => toggleSlotMidSide(slot.index));
+    const msTrack = document.createElement("span");
+    msTrack.className = "switch-track";
+    msLabel.appendChild(msInput);
+    msLabel.appendChild(msTrack);
+    msGroup.appendChild(msCaption);
+    msGroup.appendChild(msLabel);
+
+    const laneSelect = document.createElement("select");
+    laneSelect.className = "select lane-select";
+    laneSelect.title = "Series runs in the normal chain. Lanes A/B/C run side by side and mix back (levels at the top of the rack).";
+    laneSelect.disabled = !slot.name;
+    LANE_NAMES.forEach((name, i) => {
+      const opt = document.createElement("option");
+      opt.value = String(i);
+      opt.textContent = i === 0 ? "Series" : name.replace("Lane ", "");
+      laneSelect.appendChild(opt);
+    });
+    laneSelect.value = String(slot.lane || 0);
+    laneSelect.addEventListener("change", async () => {
+      await callNative("setSlotLane", slot.index, parseInt(laneSelect.value, 10));
+      await refreshState();
+    });
 
     const editBtn = iconButton("✎", "Open plugin editor", !slot.name, () => callNative("openHostedEditor", slot.index));
     const removeBtn = iconButton("✕", "Remove", !slot.name, () => unloadSlot(slot.index), true);
 
-    actions.appendChild(switchLabel);
+    actions.appendChild(laneSelect);
+    actions.appendChild(midiGroup);
+    actions.appendChild(bypassGroup);
+    actions.appendChild(msGroup);
+
+    // Only for plugins that actually have a sidechain input (a compressor, a gate...).
+    if (slot.name && slot.hasSidechainBus) {
+      const scGroup = document.createElement("div");
+      scGroup.className = "switch-group";
+      const scCaption = document.createElement("span");
+      scCaption.className = "switch-caption muted small";
+      scCaption.textContent = "SC";
+      const scLabel = document.createElement("label");
+      scLabel.className = "switch switch-accent";
+      scLabel.title = "Sidechain: key this plugin off the original dry input (before the rack), not the processed signal";
+      const scInput = document.createElement("input");
+      scInput.type = "checkbox";
+      scInput.checked = !!slot.sidechain;
+      scInput.addEventListener("change", async () => {
+        await callNative("setSlotSidechainEnabled", slot.index, scInput.checked);
+        await refreshState();
+      });
+      const scTrack = document.createElement("span");
+      scTrack.className = "switch-track";
+      scLabel.appendChild(scInput);
+      scLabel.appendChild(scTrack);
+      scGroup.appendChild(scCaption);
+      scGroup.appendChild(scLabel);
+      actions.appendChild(scGroup);
+    }
+
     actions.appendChild(editBtn);
     actions.appendChild(removeBtn);
 
@@ -405,6 +556,16 @@ async function toggleBypass(slotIndex) {
   await refreshState();
 }
 
+async function toggleSlotMidi(slotIndex) {
+  await callNative("toggleSlotMidi", slotIndex);
+  await refreshState();
+}
+
+async function toggleSlotMidSide(slotIndex) {
+  await callNative("toggleSlotMidSide", slotIndex);
+  await refreshState();
+}
+
 /* ============================================================
    Presets
    ============================================================ */
@@ -468,6 +629,11 @@ document.getElementById("deletePresetBtn").addEventListener("click", async () =>
 
 document.getElementById("importRecipeBtn").addEventListener("click", () => {
   callNative("importRecipe");
+});
+
+document.getElementById("vocalChainBtn").addEventListener("click", async () => {
+  const result = await callNative("vcImportReference");
+  if (result && result.stages) showSuggestions(result);
 });
 
 onNative("recipeImported", async ({ matchedCount, unmatchedNames }) => {
@@ -537,7 +703,9 @@ function showSuggestions(payload) {
 
   const header = document.createElement("div");
   header.className = "suggest-header";
-  header.innerHTML = "Closest of your 5 original vibes: <span class=\"vibe\">" + escapeHtml(payload.nearestVibe || "-") + "</span>";
+  header.innerHTML = payload.sourceLabel
+    ? "<span class=\"vibe\">" + escapeHtml(payload.sourceLabel) + "</span>"
+    : "Closest of your 5 original vibes: <span class=\"vibe\">" + escapeHtml(payload.nearestVibe || "-") + "</span>";
   wrap.appendChild(header);
 
   if (!payload.stages || payload.stages.length === 0) {
