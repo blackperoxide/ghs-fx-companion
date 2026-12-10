@@ -1,4 +1,5 @@
 #include "RiffHouseEngine.h"
+#include "ArrangementImport.h"
 
 namespace RiffHouse
 {
@@ -704,6 +705,48 @@ juce::var Engine::importMidi(const juce::File& file, const juce::String& instrum
     return chart;
 }
 
+void Engine::importArrangementAsync(const juce::File& fileOrFolder, std::function<void(juce::var)> onDone)
+{
+    busy = true;
+    pool.addJob([this, fileOrFolder, onDone]
+    {
+        juce::Array<juce::var> ids, titles, skipped;
+        bool anyAudio = false;
+        for (const auto& xml : ArrangementImport::findArrangementFiles(fileOrFolder))
+        {
+            auto r = ArrangementImport::parse(xml.loadFileAsString(), xml.getFileNameWithoutExtension());
+            if (r.chart.isVoid())
+            {
+                skipped.add(xml.getFileName() + ": " + r.error);
+                continue;
+            }
+            // The song itself as backing, when it sits beside the XML as WAV/OGG/MP3/FLAC/M4A/AIFF.
+            const auto audio = ArrangementImport::findAudioNear(xml);
+            if (audio.existsAsFile())
+            {
+                r.chart.getDynamicObject()->setProperty("backing", juce::Array<juce::var> { audio.getFullPathName() });
+                anyAudio = true;
+            }
+            const auto id = saveChart(r.chart);
+            r.chart.getDynamicObject()->setProperty("id", id);
+            ids.add(id);
+            titles.add(r.chart["title"].toString() + " (" + r.chart["instrument"].toString() + ")");
+        }
+        auto* o = new juce::DynamicObject();
+        o->setProperty("charts", ids);
+        o->setProperty("titles", titles);
+        o->setProperty("skipped", skipped);
+        o->setProperty("audio", anyAudio);
+        if (ids.isEmpty())
+            o->setProperty("error", skipped.isEmpty()
+                ? juce::String("No arrangement XML found there. In DLC Builder, open the song - it saves the XML files next to the project.")
+                : skipped[0].toString());
+        juce::var result(o);
+        busy = false;
+        juce::MessageManager::callAsync([onDone, result] { onDone(result); });
+    });
+}
+
 void Engine::importSongFolderAsync(const juce::File& folder, std::function<void(juce::var)> onDone)
 {
     auto song = juce::JSON::parse(folder.getChildFile("song.json"));
@@ -781,6 +824,8 @@ juce::var Engine::listCharts()
         o->setProperty("instrument", c["instrument"]);
         o->setProperty("notes", c["notes"].size());
         o->setProperty("hasBacking", c["backing"].size() > 0);
+        o->setProperty("bpm", c["bpm"]);
+        o->setProperty("positions", (bool) c.getProperty("positions", false)); // exact fingering (arrangement XML)
         out.add(juce::var(o));
     }
     return out;

@@ -60,6 +60,7 @@ target_sources(GHSFXCompanion PRIVATE
     Source/ToneAnalyzer.cpp
     Source/ToneRecommendation.cpp
     Source/RiffHouseEngine.cpp
+    Source/ArrangementImport.cpp
     Source/VocalChainImport.cpp
     Source/StudioEngine.cpp
     Source/VisualsEngine.cpp
@@ -68,6 +69,7 @@ target_sources(GHSFXCompanion PRIVATE
     Source/FlipEngine.cpp
     Source/ChordEngine.cpp
     Source/MidiLink.cpp
+    Source/RemoteServer.cpp
 )
 
 # plugin_database.json: the same categorized real-plugin database the
@@ -106,6 +108,7 @@ juce_add_binary_data(GHSFXCompanionData
         Resources/webui/voice.css
         Resources/webui/launchpad.js
         Resources/webui/launchpad.css
+        Resources/webui/remote.html
 )
 
 target_compile_definitions(GHSFXCompanion PUBLIC

@@ -183,6 +183,7 @@ GHSFXCompanionEditor::GHSFXCompanionEditor(GHSFXCompanionProcessor& p)
     // this instance takes over the Console 1 (device input + ring/LED feedback).
     ghsProcessor.getConsole1().takeControl();
     ghsProcessor.getMidiLink().claim(&ghsProcessor); // pedals drive this instance now
+    ghsProcessor.getRemote().claim(&ghsProcessor);   // so does the phone (and it starts, if it was on)
 }
 
 GHSFXCompanionEditor::~GHSFXCompanionEditor()
@@ -795,9 +796,25 @@ juce::WebBrowserComponent::Options& GHSFXCompanionEditor::addRiffHouseFunctions(
         .withNativeFunction("rhRevealInbox", [](Args, Done done) { RiffHouse::inboxFolder().startAsProcess(); done({}); })
         .withNativeFunction("rhImport", [this](Args a, Done done)
         {
-            // kind: "file" (audio or MIDI) or "folder" (song folder from tools/riffhouse_import.py)
+            // kind: "file" (audio or MIDI), "folder" (song folder from tools/riffhouse_import.py),
+            // or "arrangement" (Rocksmith-style arrangement XML - a file or a folder of them)
             const auto kind = a.size() > 0 ? a[0].toString() : juce::String("file");
             const auto instrument = a.size() > 1 ? a[1].toString() : juce::String("guitar");
+            if (kind == "arrangement")
+            {
+                riffFileChooser = std::make_unique<juce::FileChooser>(
+                    "Choose an arrangement XML (or the folder holding a song's XML files)",
+                    juce::File::getSpecialLocation(juce::File::userMusicDirectory), "*.xml");
+                riffFileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
+                                                 | juce::FileBrowserComponent::canSelectDirectories,
+                    [this, done](const juce::FileChooser& fc)
+                    {
+                        const auto f = fc.getResult();
+                        if (f == juce::File()) { done({}); return; }
+                        ghsProcessor.getRiffHouse().importArrangementAsync(f, done);
+                    });
+                return;
+            }
             const bool folder = kind == "folder";
             riffFileChooser = std::make_unique<juce::FileChooser>(
                 folder ? "Choose a Riff House song folder" : "Choose a song, stem or MIDI file",
@@ -1056,19 +1073,8 @@ juce::WebBrowserComponent::Options& GHSFXCompanionEditor::addChordFunctions(juce
         .withNativeFunction("chGetState", [this](Args, Done done) { done(handleChGetState()); })
         .withNativeFunction("chSetSettings", [this, &chords = ghsProcessor.getChords()](Args a, Done done)
         {
-            if (a.size() >= 1 && a[0].isObject())
-            {
-                auto s = chords.getSettings();
-                const auto& v = a[0];
-                s.root = (int) v.getProperty("root", s.root);
-                s.scale = (int) v.getProperty("scale", s.scale);
-                s.chordType = (int) v.getProperty("chordType", s.chordType);
-                s.voicing = (int) v.getProperty("voicing", s.voicing);
-                s.octave = (int) v.getProperty("octave", s.octave);
-                s.smooth = (bool) v.getProperty("smooth", s.smooth);
-                s.velocity = (int) v.getProperty("velocity", s.velocity);
-                chords.setSettings(s);
-            }
+            if (a.size() >= 1)
+                chords.setSettings(Chords::withChanges(chords.getSettings(), a[0]));
             done(handleChGetState());
         })
         .withNativeFunction("chSetTargetSlot", [&chords = ghsProcessor.getChords()](Args a, Done done)
@@ -1171,6 +1177,28 @@ juce::WebBrowserComponent::Options& GHSFXCompanionEditor::addMidiLinkFunctions(j
         {
             ghsProcessor.getMidiLink().setDevices(a.size() > 0 ? a[0].toString() : juce::String(),
                                                   a.size() > 1 ? a[1].toString() : juce::String());
+            done(handleMlGetState());
+        })
+        .withNativeFunction("rmGetStatus", [this](Args, Done done) { done(ghsProcessor.getRemote().getStatus()); })
+        .withNativeFunction("rmSetEnabled", [this](Args a, Done done)
+        {
+            auto& remote = ghsProcessor.getRemote();
+            if (a.size() > 0 && (bool) a[0])
+            {
+                remote.claim(&ghsProcessor);
+                remote.setEnabled(true);
+            }
+            else
+            {
+                remote.setEnabled(false);
+            }
+            done(remote.getStatus());
+        })
+        .withNativeFunction("rmNewCode", [this](Args, Done done) { ghsProcessor.getRemote().newPairingCode(); done(ghsProcessor.getRemote().getStatus()); })
+        .withNativeFunction("rmForget", [this](Args, Done done) { ghsProcessor.getRemote().forgetPhones(); done(ghsProcessor.getRemote().getStatus()); })
+        .withNativeFunction("mlSetPlayInput", [this](Args a, Done done)
+        {
+            ghsProcessor.getMidiLink().setPlayInput(a.size() > 0 ? a[0].toString() : juce::String());
             done(handleMlGetState());
         })
         .withNativeFunction("mlLearn", [this](Args a, Done done)

@@ -188,6 +188,20 @@ namespace Chords
         }
     }
 
+    Settings withChanges(Settings s, const juce::var& v)
+    {
+        if (!v.isObject())
+            return s;
+        s.root = (int) v.getProperty("root", s.root);
+        s.scale = (int) v.getProperty("scale", s.scale);
+        s.chordType = (int) v.getProperty("chordType", s.chordType);
+        s.voicing = (int) v.getProperty("voicing", s.voicing);
+        s.octave = (int) v.getProperty("octave", s.octave);
+        s.smooth = (bool) v.getProperty("smooth", s.smooth);
+        s.velocity = (int) v.getProperty("velocity", s.velocity);
+        return s;
+    }
+
     const juce::StringArray& scaleNames()
     {
         static const juce::StringArray names { "Major", "Minor", "Dorian", "Mixolydian", "Harmonic minor", "Phrygian" };
