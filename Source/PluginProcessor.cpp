@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include <algorithm>
 #include "PluginEditor.h"
 #include "PluginScanning.h"
 #include "ChainPresets.h"
@@ -115,10 +116,44 @@ GHSFXCompanionProcessor::GHSFXCompanionProcessor()
     console1 = std::make_unique<Console1::Engine>(std::move(c1Host));
 
     midiLink->registerOwner(this, [this](MidiLink::Action a, int arg, bool pressed) { performMidiLinkAction(a, arg, pressed); });
+
+    startTimerHz(2); // latency reporting, see computeChainLatency()
+}
+
+int GHSFXCompanionProcessor::computeChainLatency() const
+{
+    int splitAt = -1;
+    for (int i = 0; i < maxChainSlots && splitAt < 0; ++i)
+        if (chain[(size_t) i].plugin != nullptr && chain[(size_t) i].laneParam->getIndex() > 0)
+            splitAt = i;
+
+    int series = 0;
+    std::array<int, maxParallelLanes> lanes {};
+    for (int i = 0; i < maxChainSlots; ++i)
+    {
+        const auto& slot = chain[(size_t) i];
+        if (slot.plugin == nullptr || slot.bypassParam->get())
+            continue;
+        const int lane = slot.laneParam->getIndex();
+        if (splitAt >= 0 && lane > 0)
+            lanes[(size_t) (lane - 1)] += slot.plugin->getLatencySamples();
+        else
+            series += slot.plugin->getLatencySamples();
+    }
+    // processParallelLanes delays every lane (and the dry path) to the slowest one.
+    return series + *std::max_element(lanes.begin(), lanes.end());
+}
+
+void GHSFXCompanionProcessor::timerCallback()
+{
+    const int latency = computeChainLatency();
+    if (latency != getLatencySamples())
+        setLatencySamples(latency); // the host re-aligns this track (plugin delay compensation)
 }
 
 GHSFXCompanionProcessor::~GHSFXCompanionProcessor()
 {
+    stopTimer();
     midiLink->unregisterOwner(this);
     for (int i = 0; i < maxChainSlots; ++i)
         unloadSlot(i);
