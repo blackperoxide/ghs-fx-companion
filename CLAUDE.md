@@ -1,6 +1,34 @@
 # Handoff: GHS FX Companion
 
-## Newest work: MIDI Link / Rig pane (branch `ghs-studio-full`, 2026-12-05)
+## Newest work: Riff House fretboard + direct MIDI input (branch `ghs-studio-full`, 2026-12-10)
+- Note Ninja (Riff House) now shows WHERE to play, not just the note name: a fretboard (SVG,
+  tab orientation - high e on top) with the target dot labelled, plus "3rd fret, string 4 (D)".
+  Settings (saved in localStorage): tuning (standard / drop D / half-step down), fret range
+  (0-3 for first lessons up to 0-12), strings (all / low three / high three), natural notes
+  only, show every place a note lives. Any position sounding the right pitch scores.
+- Play tab has a new default "Guitar neck" view: notes fly in perspective toward a fretboard,
+  each a gem on its own string carrying its fret number; a band marks where the hand should
+  sit; the next note's landing spot is ringed and named. One colour per string everywhere
+  (GHS's own palette - genre-inspired by Rocksmith/Guitar Hero, not copying either game's art).
+  Charts are still pitch-only, so string/fret is a suggestion (least hand movement). The old
+  pitch-lane view stays as "Pitch lanes (keys / voice)".
+- Why the user's MIDI didn't reach Riff House: GHS only ever got MIDI from the host, and Logic
+  doesn't send keyboard MIDI to an audio-effect plugin by default (the Standalone app needs
+  each MIDI input ticked in Options > Audio/MIDI Settings). New: Rig > "Instrument MIDI in" -
+  MidiLink::Hub opens that device itself and the active instance merges its notes into the
+  block's MIDI (Riff House, one-finger chords, Rack instruments). Learned pedal messages are
+  filtered out; notes older than 300 ms are dropped (host not processing). Riff House has a
+  "MIDI input..." button that jumps there. Picking the same device the DAW already routes
+  doubles the notes - the UI says so.
+VERIFIED: all sources compile vs JUCE 8.0.4 (Linux); MidiLink test now 22 checks, all pass
+(incl. instrument feed); Note Ninja + neck highway exercised in Chromium with a fake chart and
+fake live pitch (target shown, hit scores, readout correct), phone width fixed (Riff House
+tab bar now wraps). NOT verified: real MIDI devices, macOS, a DAW.
+Idea on file (not built): import Rocksmith-style arrangement XML (community CDLC authoring
+format) so charts carry real string/fret/technique data. github.com/CyanIC64/RS_CDLCPlayer
+does this in a browser, but has NO license file - don't copy its code; write our own parser.
+
+## MIDI Link / Rig pane (branch `ghs-studio-full`, 2026-12-05)
 `Source/MidiLink.*` + a third Launchpad sub-pane, "Rig". The user's rig: BOSS Katana Mk2 whose
 USB goes through a CME WIDI Uhost (Bluetooth MIDI - user reports say this works with a
 Katana-100 Mk2), a CME WIDI Jack for pedals/controllers, and Tone Ninja (independent Katana

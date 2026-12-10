@@ -1173,6 +1173,11 @@ juce::WebBrowserComponent::Options& GHSFXCompanionEditor::addMidiLinkFunctions(j
                                                   a.size() > 1 ? a[1].toString() : juce::String());
             done(handleMlGetState());
         })
+        .withNativeFunction("mlSetPlayInput", [this](Args a, Done done)
+        {
+            ghsProcessor.getMidiLink().setPlayInput(a.size() > 0 ? a[0].toString() : juce::String());
+            done(handleMlGetState());
+        })
         .withNativeFunction("mlLearn", [this](Args a, Done done)
         {
             const auto action = MidiLink::actionFromId(a.size() > 0 ? a[0].toString() : juce::String());

@@ -472,6 +472,12 @@
         <span class="rg-dot" id="rgOutDot"></span>
         <button id="rgRefresh" class="btn btn-ghost small">Refresh ports</button>
       </div>
+      <div class="fl-row">
+        <label title="A MIDI guitar or keyboard opened by GHS itself. Its notes reach Riff House, one-finger chords and Rack instruments even when your DAW doesn't send MIDI to this plugin (Logic doesn't, by default, for an audio effect).">
+          Instrument MIDI in <select id="rgPlay" class="select"></select></label>
+        <span class="rg-dot" id="rgPlayDot"></span>
+        <span class="muted small">for Riff House and instruments - skip it if your notes already arrive through the DAW (you'd hear them twice)</span>
+      </div>
       <p class="muted small rg-help">Bluetooth MIDI (a CME WIDI Jack or WIDI Uhost) shows up here once it's paired on this Mac:
         Audio MIDI Setup &rarr; Window &rarr; Show MIDI Studio &rarr; Bluetooth. Ports that drop out reconnect on their own.</p>
 
@@ -542,6 +548,7 @@
   function wire() {
     const sendDevices = () => apply(callNative("mlSetDevices", $("rgIn").value, $("rgOut").value));
     $("rgIn").addEventListener("change", sendDevices);
+    $("rgPlay").addEventListener("change", () => apply(callNative("mlSetPlayInput", $("rgPlay").value)));
     $("rgOut").addEventListener("change", sendDevices);
     $("rgRefresh").addEventListener("click", refresh);
     $("rgAction").addEventListener("change", fillArgSelect);
@@ -574,6 +581,7 @@
     };
     fillPorts("rgIn", st.inputs || [], st.input);
     fillPorts("rgOut", st.outputs || [], st.output);
+    fillPorts("rgPlay", st.inputs || [], st.playInput);
     setDots(st);
 
     const kat = $("rgKatana");
@@ -667,6 +675,8 @@
     $("rgInDot").title = live.inputOpen ? "Connected" : "Not connected";
     $("rgOutDot").className = "rg-dot" + (live.outputOpen ? " ok" : "");
     $("rgOutDot").title = live.outputOpen ? "Connected" : "Not connected";
+    $("rgPlayDot").className = "rg-dot" + (live.playInputOpen ? " ok" : "");
+    $("rgPlayDot").title = live.playInputOpen ? "Connected" : "Not connected";
   }
 
   function renderLearn(live) {
@@ -679,7 +689,7 @@
     if (!live || !RG.state || !RG.root || !RG.root.classList.contains("on")) return;
     const learnJustFinished = RG.state.learning && !live.learning;
     const countChanged = live.mappingCount !== (RG.state.mappings || []).length;
-    Object.assign(RG.state, { learning: live.learning, lastHeard: live.lastHeard, inputOpen: live.inputOpen, outputOpen: live.outputOpen });
+    Object.assign(RG.state, { learning: live.learning, lastHeard: live.lastHeard, inputOpen: live.inputOpen, outputOpen: live.outputOpen, playInputOpen: live.playInputOpen });
     setDots(live);
     renderLearn(live);
     if (live.katanaCurrent !== RG.state.katanaCurrent) {

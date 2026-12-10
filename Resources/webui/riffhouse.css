@@ -71,6 +71,7 @@
 /* ---------------- Sub nav ---------------- */
 
 .rh-subnav {
+  flex-wrap: wrap;
   display: flex;
   gap: 6px;
   flex: 0 0 auto;
@@ -281,3 +282,39 @@
 
 .rh-empty { padding: 24px; text-align: center; color: var(--text-faint); font-size: 12px; line-height: 1.6; }
 .rh-section-title { font-size: 12.5px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-dim); font-weight: 600; margin: 0; }
+
+
+/* ---------------- Fretboard (Note Ninja + Play) ---------------- */
+
+.rh-fretboard { width: 100%; max-width: 980px; }
+.fb-svg { display: block; width: 100%; height: auto; }
+.fb-wood { fill: #2a2119; stroke: #3a2e22; }
+.fb-inlay { fill: rgba(240, 230, 210, 0.22); }
+.fb-nut { stroke: #e8e2d4; stroke-width: 7; }
+.fb-fret { stroke: #a9a39a; stroke-width: 2.5; }
+.fb-string { stroke: #cfc8bb; }
+.fb-fretnum { fill: var(--text-faint); font-size: 15px; text-anchor: middle; }
+.fb-stringname { fill: var(--text); font-size: 17px; font-weight: 700; text-anchor: middle; }
+.fb-stringnum { fill: var(--text-faint); font-size: 13px; text-anchor: middle; }
+.fb-svg text { font-family: inherit; }
+.fb-target circle { fill: var(--amber); stroke: #fff3dc; stroke-width: 3; }
+.fb-target text, .fb-other text { fill: #1b1206; font-weight: 800; text-anchor: middle; }
+.fb-target { animation: fb-pulse 1.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.fb-target.fb-hit circle { fill: var(--accent); stroke: #e6fffb; }
+@keyframes fb-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.78; } }
+.fb-other circle { fill: rgba(224, 164, 88, 0.35); stroke: rgba(224, 164, 88, 0.8); stroke-width: 2; }
+.fb-other text { fill: #f3dcb8; }
+.fb-live circle { fill: rgba(255, 255, 255, 0.25); stroke: #ffffff; stroke-width: 3; } /* what you're playing: white, never a string colour */
+
+.rh-arcade { justify-content: flex-start; }
+.rh-arcade-head { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.rh-arcade-where { font-size: 18px; font-weight: 600; color: var(--text); text-align: center; }
+.rh-arcade-heard { color: var(--text-faint); }
+
+.rh-play-fret {
+  flex: 0 0 auto;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  background: var(--bg-elev); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 8px 12px 4px;
+}
+.rh-play-where { font-size: 14px; font-weight: 700; }

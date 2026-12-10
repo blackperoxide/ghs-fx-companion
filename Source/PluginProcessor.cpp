@@ -199,6 +199,10 @@ void GHSFXCompanionProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     // audio thread). Strips bound CCs so a hosted plugin's own MIDI learn can't double-react.
     console1->processHostMidi(midiMessages);
 
+    // A MIDI guitar/keyboard GHS opened itself (Rig tab), for when the host
+    // doesn't route MIDI to this plugin - Logic doesn't, for an audio effect.
+    midiLink->drainPlayMidi(this, midiMessages);
+
     riffHouse.processInput(buffer, midiMessages);
 
     // Voice-to-MIDI: tracks pitch pre-rack, same point RiffHouse analyses input,

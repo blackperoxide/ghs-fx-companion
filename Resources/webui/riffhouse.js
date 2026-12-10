@@ -25,6 +25,138 @@
     return m + ":" + String(sec).padStart(2, "0");
   }
 
+  /* ---------------- guitar fretboard ----------------
+     Shows WHERE a note lives on the neck, not just its name: the string,
+     the fret and the note name on the dot. Tab orientation (high e on top,
+     low E at the bottom), the way guitar lessons draw it. Used by Note
+     Ninja and under the Play highway. */
+
+  const TUNINGS = {
+    standard: { name: "Standard (E A D G B E)", notes: [40, 45, 50, 55, 59, 64] },
+    dropD: { name: "Drop D (D A D G B E)", notes: [38, 45, 50, 55, 59, 64] },
+    halfDown: { name: "Half step down (Eb)", notes: [39, 44, 49, 54, 58, 63] },
+  };
+  // One colour per string, used everywhere a string is drawn (GHS's own palette).
+  // Index 0 = low E ... 5 = high e.
+  const STRING_COLORS = ["#e06c75", "#e0a458", "#5ec8b8", "#6fa8ff", "#b48ce0", "#e8e2d4"];
+  const STRING_INK = ["#2a0d10", "#2a1a04", "#06201c", "#0a1a33", "#1d1030", "#1a1814"];
+  const ORDINALS = ["open", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th", "11th", "12th",
+    "13th", "14th", "15th", "16th", "17th"];
+  const pitchClassName = (m) => NOTE_NAMES[((m % 12) + 12) % 12];
+
+  /** Every place a MIDI note can be played: [{ string, fret }], string 0 = low E. */
+  function fretPositions(midi, tuning, maxFret) {
+    const out = [];
+    tuning.forEach((open, string) => {
+      const fret = midi - open;
+      if (fret >= 0 && fret <= maxFret) out.push({ string, fret });
+    });
+    return out;
+  }
+
+  /** Strings are numbered the way teachers say them: 1 = high e ... 6 = low E. */
+  function stringLabel(string, tuning) {
+    const number = tuning.length - string;
+    const name = pitchClassName(tuning[string]);
+    return "string " + number + " (" + (number === tuning.length ? "low " : number === 1 ? "high " : "") + name + ")";
+  }
+
+  function describePosition(pos, tuning) {
+    return pos.fret === 0
+      ? "Open " + stringLabel(pos.string, tuning)
+      : ORDINALS[pos.fret] + " fret, " + stringLabel(pos.string, tuning);
+  }
+
+  /** The easiest place to play it: closest to the previous spot, else the lowest fret. */
+  function bestPosition(positions, previous) {
+    if (!positions.length) return null;
+    const cost = (p) => previous
+      ? Math.abs(p.fret - previous.fret) + Math.abs(p.string - previous.string) * 0.7 + p.fret * 0.05
+      : p.fret + (p.fret === 0 ? 0.5 : 0) + p.string * 0.01;
+    return positions.slice().sort((a, b) => cost(a) - cost(b))[0];
+  }
+
+  /**
+   * SVG fretboard. render({ target, others, live, hit }):
+   *  target - { string, fret } shown big with its note name (where to play)
+   *  others - other places the same note lives (faint), when wanted
+   *  live   - places matching what's being played right now (small)
+   */
+  function createFretboard(el) {
+    const W = 1000, H = 230, padL = 58, padR = 16, padT = 26, padB = 34;
+    const fb = { tuning: TUNINGS.standard.notes, maxFret: 12 };
+
+    function fretX(maxFret) {
+      // Frets narrow toward the body like a real neck, but gently so high frets stay readable.
+      const widths = [];
+      for (let f = 1; f <= maxFret; f++) widths.push(Math.pow(0.955, f));
+      const total = widths.reduce((a, b) => a + b, 0);
+      const openW = 46;
+      const xs = [padL + openW]; // x of the nut
+      let x = padL + openW;
+      widths.forEach((w) => { x += (w / total) * (W - padL - padR - openW); xs.push(x); });
+      return { nut: padL + openW, wires: xs, openX: padL + openW / 2 };
+    }
+
+    fb.render = function (state) {
+      const { tuning, maxFret } = fb;
+      const geo = fretX(maxFret);
+      const strings = tuning.length;
+      const stringY = (s) => padT + ((strings - 1 - s) / (strings - 1)) * (H - padT - padB); // high e on top
+      const noteX = (fret) => fret === 0 ? geo.openX : (geo.wires[fret - 1] + geo.wires[fret]) / 2;
+      const parts = [];
+
+      parts.push(`<rect x="${geo.nut}" y="${padT - 10}" width="${W - padR - geo.nut}" height="${H - padT - padB + 20}" rx="6" class="fb-wood"/>`);
+      [3, 5, 7, 9, 15, 17].filter((f) => f <= maxFret).forEach((f) =>
+        parts.push(`<circle cx="${noteX(f)}" cy="${H / 2 - (padB - padT) / 2}" r="7" class="fb-inlay"/>`));
+      if (maxFret >= 12) {
+        const midY = H / 2 - (padB - padT) / 2, gap = (H - padT - padB) / 5;
+        parts.push(`<circle cx="${noteX(12)}" cy="${midY - gap}" r="7" class="fb-inlay"/><circle cx="${noteX(12)}" cy="${midY + gap}" r="7" class="fb-inlay"/>`);
+      }
+      geo.wires.forEach((x, i) => parts.push(`<line x1="${x}" x2="${x}" y1="${padT - 10}" y2="${H - padB + 10}" class="${i === 0 ? "fb-nut" : "fb-fret"}"/>`));
+      for (let f = 0; f <= maxFret; f++)
+        parts.push(`<text x="${noteX(f)}" y="${H - 8}" class="fb-fretnum">${f === 0 ? "open" : f}</text>`);
+      for (let s = 0; s < strings; s++) {
+        const y = stringY(s);
+        parts.push(`<line x1="${geo.openX - 18}" x2="${W - padR}" y1="${y}" y2="${y}" class="fb-string" style="stroke:${STRING_COLORS[s]};stroke-width:${3.6 - s * 0.4}"/>`);
+        parts.push(`<text x="${padL - 22}" y="${y + 5}" class="fb-stringname" style="fill:${STRING_COLORS[s]}">${pitchClassName(tuning[s])}</text>`);
+        parts.push(`<text x="${padL - 44}" y="${y + 5}" class="fb-stringnum">${strings - s}</text>`);
+      }
+
+      const dot = (p, cls, r, label, colored) => {
+        const x = noteX(p.fret), y = stringY(p.string);
+        const fill = colored ? ` style="fill:${STRING_COLORS[p.string]}"` : "";
+        const ink = colored ? `fill:${STRING_INK[p.string]};` : "";
+        parts.push(`<g class="${cls}"><circle cx="${x}" cy="${y}" r="${r}"${fill}/>` +
+          (label ? `<text x="${x}" y="${y + r * 0.36}" style="${ink}font-size:${r * 0.95}px">${label}</text>` : "") + `</g>`);
+      };
+      (state.others || []).forEach((p) => dot(p, "fb-other", 15, pitchClassName(tuning[p.string] + p.fret)));
+      (state.live || []).forEach((p) => dot(p, "fb-live", 9, ""));
+      if (state.target) dot(state.target, "fb-target" + (state.hit ? " fb-hit" : ""), 20, pitchClassName(tuning[state.target.string] + state.target.fret), !state.hit);
+
+      el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="fb-svg" role="img" aria-label="Guitar fretboard">${parts.join("")}</svg>`;
+    };
+    return fb;
+  }
+
+  /** Places on the neck matching what's being played now (detected pitch or held MIDI notes). */
+  function livePositions(tuning, maxFret) {
+    const live = RH.live;
+    if (!live) return [];
+    const notes = new Set(live.held || []);
+    if (live.hz && live.clarity > 0.55) notes.add(Math.round(hzToMidi(live.hz)));
+    const out = [];
+    notes.forEach((m) => out.push(...fretPositions(m, tuning, maxFret)));
+    return out;
+  }
+
+  function loadFretPrefs() {
+    try { return JSON.parse(localStorage.getItem("rhFretPrefs") || "{}") || {}; } catch (e) { return {}; }
+  }
+  function saveFretPrefs(prefs) {
+    try { localStorage.setItem("rhFretPrefs", JSON.stringify(prefs)); } catch (e) { /* private mode: fine */ }
+  }
+
   /* ---------------- shared state ---------------- */
 
   const RH = {
@@ -41,6 +173,7 @@
       memoryMode: false,
       dynamicDifficulty: false,
       hearPart: true,
+      view: "neck", // "neck" (guitar highway: strings + frets) or "lanes" (pitch lanes, for keys/voice)
     },
     loop: { a: null, b: null, active: false },
     session: null,
@@ -97,6 +230,7 @@
         <div class="rh-live-meter"><i id="rhLiveMeter"></i></div>
         <div id="rhLiveHeld" class="rh-live-held"></div>
         <span class="rh-spacer"></span>
+        <button id="rhMidiSetup" class="btn btn-ghost small" title="No MIDI notes showing? Pick your MIDI guitar/keyboard under Launchpad > Rig > Instrument MIDI in">MIDI input...</button>
         <label class="rh-mini-toggle"><input type="checkbox" id="rhMonitorExt" /> Monitor externally</label>
         <button id="rhSaveBtn" class="btn btn-ghost small rh-save-btn">Save that (last <span id="rhSaveSecLabel">12</span>s)</button>
       </div>
@@ -125,6 +259,10 @@
           <label><input type="checkbox" id="rhWaitMode" /> Wait mode</label>
           <label><input type="checkbox" id="rhMemoryMode" /> Memory mode</label>
           <label><input type="checkbox" id="rhDynDiff" /> Dynamic difficulty</label>
+          <label>View <select id="rhView" class="select">
+            <option value="neck">Guitar neck</option>
+            <option value="lanes">Pitch lanes (keys / voice)</option>
+          </select></label>
         </div>
         <div class="rh-hud">
           <div class="rh-hud-stat"><span class="label">Score</span><span id="rhScore" class="value">0</span></div>
@@ -135,6 +273,10 @@
         <div class="rh-stage">
           <canvas id="rhCanvas"></canvas>
           <div id="rhBurst" class="rh-burst"></div>
+        </div>
+        <div class="rh-play-fret">
+          <div id="rhPlayWhere" class="rh-play-where">Next note's place on the neck shows here.</div>
+          <div id="rhPlayFretboard" class="rh-fretboard"></div>
         </div>
       </section>
 
@@ -158,12 +300,33 @@
       </section>
 
       <section class="rh-pane" id="rhPaneArcade">
+        <div class="rh-controls">
+          <label>Tuning <select id="rhNinjaTuning" class="select"></select></label>
+          <label>Frets <select id="rhNinjaFrets" class="select">
+            <option value="3">Open to 3rd (first lessons)</option>
+            <option value="5">Open to 5th</option>
+            <option value="7">Open to 7th</option>
+            <option value="12">Whole neck to 12th</option>
+          </select></label>
+          <label>Strings <select id="rhNinjaStrings" class="select">
+            <option value="all">All six</option>
+            <option value="low">Low three (E A D)</option>
+            <option value="high">High three (G B e)</option>
+          </select></label>
+          <label><input type="checkbox" id="rhNinjaNatural" /> Natural notes only (no sharps)</label>
+          <label><input type="checkbox" id="rhNinjaOthers" /> Show every place it lives</label>
+        </div>
         <div class="rh-arcade">
-          <div id="rhNinjaTarget" class="rh-arcade-target">--</div>
+          <div class="rh-arcade-head">
+            <div id="rhNinjaTarget" class="rh-arcade-target">--</div>
+            <div id="rhNinjaWhere" class="rh-arcade-where">Press Start - a note appears with where to play it.</div>
+          </div>
+          <div id="rhNinjaFretboard" class="rh-fretboard"></div>
           <div class="rh-arcade-stats">
             <span>Streak <b id="rhNinjaStreak">0</b></span>
             <span>Best <b id="rhNinjaBest">0</b></span>
             <span>Hits <b id="rhNinjaHits">0</b></span>
+            <span class="rh-arcade-heard">Hearing <b id="rhNinjaHeard">--</b></span>
           </div>
           <button id="rhNinjaStart" class="btn btn-record"><span id="rhNinjaStartLabel">Start</span></button>
         </div>
@@ -315,12 +478,15 @@
 
     const pos = (RH.live.pos || 0) + RH.settings.latencyMs / 1000;
     const hitY = h * 0.84;
+    let hi; // pitch-lanes view only
 
     drawStageBackground(ctx, w, h, hitY, pos);
 
-    ctx.strokeStyle = "rgba(255,255,255,0.18)";
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(0, hitY); ctx.lineTo(w, hitY); ctx.stroke();
+    if (RH.settings.view === "lanes") {
+      ctx.strokeStyle = "rgba(255,255,255,0.18)";
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, hitY); ctx.lineTo(w, hitY); ctx.stroke();
+    }
 
     if (!RH.chart) {
       ctx.fillStyle = "rgba(255,255,255,0.35)";
@@ -330,12 +496,19 @@
       return;
     }
 
-    const [lo, hi] = chartNoteRange();
-    const span = Math.max(1, hi - lo);
     const notes = activeNotesForDensity();
     const memoryCutoff = RH.settings.memoryMode ? 0.6 : LOOKAHEAD_SEC;
-
-    drawPitchAxis(ctx, w, hitY, lo, hi, span);
+    const neck = RH.settings.view !== "lanes";
+    const tuning = currentTuning();
+    let geo = null, lo = 0, span = 1;
+    if (neck) {
+      geo = neckGeometry(w, h, notes, pos);
+      drawNeckFloor(ctx, geo, notes, pos);
+    } else {
+      [lo, hi] = chartNoteRange();
+      span = Math.max(1, hi - lo);
+      drawPitchAxis(ctx, w, hitY, lo, hi, span);
+    }
 
     let nextUp = null; // the soonest un-judged note - drives the big "Play this" readout
     for (let i = 0; i < notes.length; i++) {
@@ -347,20 +520,25 @@
       }
       if (dt > memoryCutoff) continue;
       const judged = RH.session.judged.has(i);
-      if (!judged && (nextUp === null || dt < nextUp.dt)) nextUp = { dt, midi };
+      if (!judged && (nextUp === null || dt < nextUp.dt)) nextUp = { dt, midi, note: notes[i] };
 
-      const y = hitY - dt / LOOKAHEAD_SEC * hitY;
-      const x = ((midi - lo) / span) * (w * 0.9) + w * 0.05;
-      const noteH = Math.max(18, (dur / LOOKAHEAD_SEC) * hitY);
-      const blockW = Math.min(34, w * 0.9 / Math.max(1, span) + 12);
-      ctx.fillStyle = judged ? "rgba(94,200,184,0.25)" : "rgba(94,200,184,0.85)";
-      ctx.fillRect(x - blockW / 2, y - noteH, blockW, noteH);
-
-      if (!judged) {
-        ctx.fillStyle = "#07201c";
-        ctx.font = "700 12px sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(midiToName(midi), x, y - noteH / 2 + 4);
+      let hitX;
+      if (neck) {
+        hitX = drawNeckNote(ctx, geo, notePosition(notes[i], tuning), dt, dur, judged);
+      } else {
+        const y = hitY - dt / LOOKAHEAD_SEC * hitY;
+        const x = ((midi - lo) / span) * (w * 0.9) + w * 0.05;
+        const noteH = Math.max(18, (dur / LOOKAHEAD_SEC) * hitY);
+        const blockW = Math.min(34, w * 0.9 / Math.max(1, span) + 12);
+        ctx.fillStyle = judged ? "rgba(94,200,184,0.25)" : "rgba(94,200,184,0.85)";
+        ctx.fillRect(x - blockW / 2, y - noteH, blockW, noteH);
+        if (!judged) {
+          ctx.fillStyle = "#07201c";
+          ctx.font = "700 12px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(midiToName(midi), x, y - noteH / 2 + 4);
+        }
+        hitX = { x, y: hitY };
       }
 
       if (RH.settings.waitMode && !judged && Math.abs(dt) < 0.05) {
@@ -369,13 +547,15 @@
       if (!judged && Math.abs(dt) <= HIT_GOOD) {
         if (noteMatches(midi)) {
           const perfect = judgeHit(i, Math.abs(dt));
-          spawnHitParticles(x, hitY, perfect);
+          if (hitX) spawnHitParticles(hitX.x, hitX.y, perfect);
         }
       }
     }
 
+    if (neck) drawNeckLanding(ctx, geo, nextUp, tuning);
     drawNextNoteReadout(ctx, w, nextUp);
-    drawLiveMarker(ctx, w, hitY);
+    updatePlayFretboard(nextUp);
+    if (neck) drawNeckLive(ctx, geo, tuning); else drawLiveMarker(ctx, w, hitY);
     updateParticles(ctx);
     drawMissFlash(ctx, w, h);
     updateHud();
@@ -383,6 +563,250 @@
     if (RH.loop.active && RH.loop.b != null && pos >= RH.loop.b) {
       callNative("rhTransport", true, RH.loop.a || 0, 1.0);
     }
+  }
+
+  /* ---------------- guitar-neck highway ----------------
+     The genre view for real guitar: the neck lies across the bottom of the
+     stage (strings as rows, frets as columns) and notes travel toward it in
+     perspective, each as a gem on its own string carrying its fret number.
+     A band on the neck shows where the hand should sit for what's coming,
+     and the next note's landing spot is marked with its name. Charts are
+     pitches only, so each note's string/fret is chosen to keep the hand
+     moving as little as possible (a suggestion, not the one true fingering). */
+
+  const NOTE_POS = new WeakMap(); // chart note -> { string, fret }
+  let notePosKey = "";
+
+  function currentTuning() {
+    return (TUNINGS[(NINJA.prefs && NINJA.prefs.tuning) || "standard"] || TUNINGS.standard).notes;
+  }
+
+  /** Suggested place for a chart note, worked out once per chart + tuning, in time order. */
+  function notePosition(note, tuning) {
+    const key = tuning.join(",");
+    if (key !== notePosKey || !NOTE_POS.has(note)) {
+      notePosKey = key;
+      let prev = null;
+      for (const n of (RH.chart ? RH.chart.notes : [])) {
+        const p = bestPosition(fretPositions(n[2], tuning, 15), prev);
+        NOTE_POS.set(n, p);
+        if (p) prev = p;
+      }
+    }
+    return NOTE_POS.get(note) || null;
+  }
+
+  function neckGeometry(w, h, notes, pos) {
+    // Fret window follows the music: frets used in the next few seconds, at least 0-12.
+    let maxFret = 12;
+    const tuning = currentTuning();
+    for (const n of notes) {
+      const dt = n[0] - pos;
+      if (dt < -0.5) continue;
+      if (dt > LOOKAHEAD_SEC) break;
+      const p = notePosition(n, tuning);
+      if (p) maxFret = Math.max(maxFret, Math.min(15, p.fret + 1));
+    }
+    const left = w * 0.07, right = w * 0.97, openW = (right - left) * 0.06;
+    const nut = left + openW;
+    const wires = [nut];
+    const weights = [];
+    for (let f = 1; f <= maxFret; f++) weights.push(Math.pow(0.965, f));
+    const total = weights.reduce((a, b) => a + b, 0);
+    let x = nut;
+    weights.forEach((wt) => { x += (wt / total) * (right - nut); wires.push(x); });
+    const top = h * 0.66, bottom = h * 0.92;
+    return {
+      w, h, maxFret, wires, nut, left, right, top, bottom,
+      cx: w / 2, horizon: h * 0.06, depth: 3.4,
+      fretX: (f) => f === 0 ? left + openW / 2 : (wires[f - 1] + wires[f]) / 2,
+      rowY: (s) => top + ((5 - s) / 5) * (bottom - top), // high e on top, low E at the bottom
+    };
+  }
+
+  /** Board point (x, y on the neck) at depth z (0 = on the neck, 1 = far) -> screen. */
+  function project(geo, x, y, z) {
+    const k = 1 / (1 + Math.max(0, z) * geo.depth);
+    return { x: geo.cx + (x - geo.cx) * k, y: geo.horizon + (y - geo.horizon) * k, k };
+  }
+
+  function drawNeckFloor(ctx, geo, notes, pos) {
+    const dpr = window.devicePixelRatio || 1;
+    // Highway floor: the neck stretched into the distance.
+    const a = project(geo, geo.left, geo.bottom + 10 * dpr, 0), b = project(geo, geo.right, geo.bottom + 10 * dpr, 0);
+    const c = project(geo, geo.right, geo.bottom, 1), d = project(geo, geo.left, geo.bottom, 1);
+    const floor = ctx.createLinearGradient(0, d.y, 0, a.y);
+    floor.addColorStop(0, "rgba(42,33,25,0.15)");
+    floor.addColorStop(1, "rgba(42,33,25,0.85)");
+    ctx.fillStyle = floor;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath(); ctx.fill();
+
+    // Hand-position band: the frets the next couple of seconds need.
+    const tuning = currentTuning();
+    let lo = Infinity, hi = -Infinity;
+    for (const n of notes) {
+      const dt = n[0] - pos;
+      if (dt < -0.2) continue;
+      if (dt > 2.0) break;
+      const p = notePosition(n, tuning);
+      if (p && p.fret > 0) { lo = Math.min(lo, p.fret); hi = Math.max(hi, p.fret); }
+    }
+    if (lo <= hi) {
+      const x0 = geo.wires[lo - 1], x1 = geo.wires[Math.min(hi, geo.maxFret)];
+      const p0 = project(geo, x0, geo.bottom, 0), p1 = project(geo, x1, geo.bottom, 0);
+      const p2 = project(geo, x1, geo.bottom, 1), p3 = project(geo, x0, geo.bottom, 1);
+      ctx.fillStyle = "rgba(94,200,184,0.08)";
+      ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "rgba(94,200,184,0.18)";
+      ctx.fillRect(x0, geo.top - 14 * dpr, x1 - x0, geo.bottom - geo.top + 28 * dpr);
+    }
+
+    // Fret wires running into the distance, numbers under the neck.
+    geo.wires.forEach((x, i) => {
+      const near = project(geo, x, geo.bottom, 0), far = project(geo, x, geo.bottom, 1);
+      ctx.strokeStyle = i === 0 ? "rgba(232,226,212,0.55)" : "rgba(169,163,154,0.22)";
+      ctx.lineWidth = (i === 0 ? 3 : 1) * dpr;
+      ctx.beginPath(); ctx.moveTo(near.x, near.y); ctx.lineTo(far.x, far.y); ctx.stroke();
+    });
+
+    // The neck itself, where notes land.
+    ctx.fillStyle = "rgba(42,33,25,0.95)";
+    ctx.fillRect(geo.nut, geo.top - 14 * dpr, geo.right - geo.nut, geo.bottom - geo.top + 28 * dpr);
+    if (lo <= hi) {
+      ctx.fillStyle = "rgba(94,200,184,0.16)";
+      ctx.fillRect(geo.wires[lo - 1], geo.top - 14 * dpr, geo.wires[Math.min(hi, geo.maxFret)] - geo.wires[lo - 1], geo.bottom - geo.top + 28 * dpr);
+    }
+    [3, 5, 7, 9, 12, 15].filter((f) => f <= geo.maxFret).forEach((f) => {
+      ctx.fillStyle = "rgba(240,230,210,0.16)";
+      const y = (geo.top + geo.bottom) / 2;
+      ctx.beginPath(); ctx.arc(geo.fretX(f), y, 6 * dpr, 0, Math.PI * 2); ctx.fill();
+    });
+    geo.wires.forEach((x, i) => {
+      ctx.strokeStyle = i === 0 ? "#e8e2d4" : "#a9a39a";
+      ctx.lineWidth = (i === 0 ? 5 : 2) * dpr;
+      ctx.beginPath(); ctx.moveTo(x, geo.top - 14 * dpr); ctx.lineTo(x, geo.bottom + 14 * dpr); ctx.stroke();
+    });
+    ctx.font = `600 ${11 * dpr}px sans-serif`;
+    ctx.textAlign = "center";
+    for (let f = 1; f <= geo.maxFret; f++) {
+      const inBand = f >= lo && f <= hi;
+      ctx.fillStyle = inBand ? "#5ec8b8" : "rgba(255,255,255,0.45)";
+      ctx.fillText(String(f), geo.fretX(f), geo.bottom + 30 * dpr);
+    }
+    for (let st = 0; st < 6; st++) {
+      const y = geo.rowY(st);
+      ctx.strokeStyle = STRING_COLORS[st];
+      ctx.globalAlpha = 0.85;
+      ctx.lineWidth = (3.4 - st * 0.4) * dpr;
+      ctx.beginPath(); ctx.moveTo(geo.left, y); ctx.lineTo(geo.right, y); ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = STRING_COLORS[st];
+      ctx.font = `700 ${12 * dpr}px sans-serif`;
+      ctx.fillText(pitchClassName(tuning[st]), geo.left - 14 * dpr, y + 4 * dpr);
+    }
+  }
+
+  /** One note gem; returns where it lands (for hit sparks). */
+  function drawNeckNote(ctx, geo, p, dt, dur, judged) {
+    if (!p) return null;
+    const dpr = window.devicePixelRatio || 1;
+    const z = Math.max(0, dt) / LOOKAHEAD_SEC;
+    const bx = geo.fretX(p.fret), by = geo.rowY(p.string);
+    const head = project(geo, bx, by, z);
+    const color = STRING_COLORS[p.string];
+
+    // Sustain tail along the string.
+    if (dur > 0.25) {
+      const tail = project(geo, bx, by, Math.min(1, (Math.max(0, dt) + dur) / LOOKAHEAD_SEC));
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = judged ? 0.15 : 0.45;
+      ctx.lineWidth = 8 * dpr * head.k;
+      ctx.beginPath(); ctx.moveTo(head.x, head.y); ctx.lineTo(tail.x, tail.y); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    // Drop line to the neck, so the eye can follow where it lands.
+    if (!judged && z > 0.02) {
+      const landing = project(geo, bx, by, 0);
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.18;
+      ctx.lineWidth = 1 * dpr;
+      ctx.beginPath(); ctx.moveTo(head.x, head.y); ctx.lineTo(landing.x, landing.y); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    // Open strings: a bar over the first frets (no finger needed), not a single fret gem.
+    const open = p.fret === 0;
+    const openSpan = geo.wires[Math.min(4, geo.maxFret)] - geo.nut;
+    const gw = open ? openSpan * head.k : 40 * dpr * head.k;
+    const gh = (open ? 20 : 26) * dpr * head.k;
+    const gx = open ? project(geo, geo.nut + openSpan / 2, by, z).x : head.x;
+    ctx.globalAlpha = judged ? 0.25 : 1;
+    ctx.fillStyle = color;
+    roundRect(ctx, gx - gw / 2, head.y - gh / 2, gw, gh, 7 * dpr * head.k);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.75)";
+    ctx.lineWidth = 1.5 * dpr;
+    ctx.stroke();
+    if (!judged) {
+      ctx.fillStyle = STRING_INK[p.string];
+      ctx.font = `800 ${Math.max(9, 17 * head.k) * dpr}px sans-serif`;
+      ctx.textAlign = "center";
+      ctx.fillText(open ? "0" : String(p.fret), gx, head.y + 6 * dpr * head.k);
+    }
+    ctx.globalAlpha = 1;
+    return { x: open ? geo.nut + openSpan / 2 : bx, y: by };
+  }
+
+  /** The next note's landing spot on the neck, with its name - where the finger goes. */
+  function drawNeckLanding(ctx, geo, nextUp, tuning) {
+    if (!nextUp) return;
+    const p = notePosition(nextUp.note, tuning);
+    if (!p) return;
+    const dpr = window.devicePixelRatio || 1;
+    const x = geo.fretX(p.fret), y = geo.rowY(p.string);
+    const urgency = 1 - Math.min(1, Math.max(0, nextUp.dt) / 1.5);
+    ctx.strokeStyle = STRING_COLORS[p.string];
+    ctx.lineWidth = (2 + urgency * 2) * dpr;
+    ctx.globalAlpha = 0.5 + urgency * 0.5;
+    ctx.beginPath(); ctx.arc(x, y, (16 + (1 - urgency) * 6) * dpr, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 1;
+    const label = pitchClassName(nextUp.midi);
+    ctx.font = `800 ${15 * dpr}px sans-serif`;
+    ctx.textAlign = "center";
+    const ly = geo.top - 22 * dpr;
+    ctx.fillStyle = "rgba(10,12,16,0.85)";
+    roundRect(ctx, x - 20 * dpr, ly - 15 * dpr, 40 * dpr, 21 * dpr, 6 * dpr);
+    ctx.fill();
+    ctx.fillStyle = STRING_COLORS[p.string];
+    ctx.fillText(label, x, ly + 1 * dpr);
+  }
+
+  /** What's being played right now, on the neck (nearest place to the next note). */
+  function drawNeckLive(ctx, geo, tuning) {
+    const dpr = window.devicePixelRatio || 1;
+    const places = livePositions(tuning, geo.maxFret);
+    if (!places.length) return;
+    const anchor = PLAYFB.pos;
+    const show = anchor ? [bestPosition(places, anchor)] : places;
+    // White ring: never confused with a string colour.
+    ctx.strokeStyle = "#ffffff";
+    ctx.fillStyle = "rgba(255,255,255,0.25)";
+    ctx.lineWidth = 2.5 * dpr;
+    show.forEach((p) => {
+      if (!p) return;
+      ctx.beginPath(); ctx.arc(geo.fretX(p.fret), geo.rowY(p.string), 8 * dpr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    });
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
   }
 
   /* ---------------- stage background (ambient, behind the notes) ----------------
@@ -669,6 +1093,14 @@
     document.getElementById("rhMemoryMode").addEventListener("change", (e) => {
       RH.settings.memoryMode = e.target.checked;
     });
+    const viewSel = document.getElementById("rhView");
+    RH.settings.view = loadFretPrefs().view === "lanes" ? "lanes" : "neck";
+    viewSel.value = RH.settings.view;
+    viewSel.addEventListener("change", () => {
+      RH.settings.view = viewSel.value;
+      const all = loadFretPrefs(); all.view = RH.settings.view; saveFretPrefs(all);
+      PLAYFB.midi = undefined; // redraw the readout for the new view
+    });
     document.getElementById("rhDynDiff").addEventListener("change", (e) => {
       RH.settings.dynamicDifficulty = e.target.checked;
     });
@@ -751,46 +1183,164 @@
     document.getElementById("rhRefreshCharts").addEventListener("click", refreshCharts);
   }
 
-  /* ---------------- Note Ninja arcade ---------------- */
+  /* ---------------- Note Ninja arcade ----------------
+     A note to find, shown by name AND by place: string, fret and a dot on a
+     real fretboard - so a learner sees exactly where to put a finger. Any
+     place that sounds the right pitch counts as a hit (a guitar through the
+     input, or a MIDI guitar/keyboard). */
+
+  const NINJA = { fretboard: null, prefs: null, lastTargetKey: "" };
+
+  function ninjaTuning() { return (TUNINGS[NINJA.prefs.tuning] || TUNINGS.standard).notes; }
 
   function initArcade() {
-    const startBtn = document.getElementById("rhNinjaStart");
-    startBtn.addEventListener("click", () => {
+    NINJA.prefs = Object.assign({ tuning: "standard", frets: 3, strings: "all", natural: true, others: false }, loadFretPrefs().ninja || {});
+    NINJA.fretboard = createFretboard(document.getElementById("rhNinjaFretboard"));
+
+    const tuningSel = document.getElementById("rhNinjaTuning");
+    Object.entries(TUNINGS).forEach(([id, t]) => {
+      const o = document.createElement("option");
+      o.value = id; o.textContent = t.name;
+      tuningSel.appendChild(o);
+    });
+    tuningSel.value = NINJA.prefs.tuning;
+    document.getElementById("rhNinjaFrets").value = String(NINJA.prefs.frets);
+    document.getElementById("rhNinjaStrings").value = NINJA.prefs.strings;
+    document.getElementById("rhNinjaNatural").checked = !!NINJA.prefs.natural;
+    document.getElementById("rhNinjaOthers").checked = !!NINJA.prefs.others;
+
+    const onChange = () => {
+      NINJA.prefs = {
+        tuning: tuningSel.value,
+        frets: parseInt(document.getElementById("rhNinjaFrets").value, 10) || 3,
+        strings: document.getElementById("rhNinjaStrings").value,
+        natural: document.getElementById("rhNinjaNatural").checked,
+        others: document.getElementById("rhNinjaOthers").checked,
+      };
+      const all = loadFretPrefs(); all.ninja = NINJA.prefs; saveFretPrefs(all);
+      if (RH.ninja) nextNinjaTarget(); else drawNinjaBoard();
+    };
+    ["rhNinjaTuning", "rhNinjaFrets", "rhNinjaStrings", "rhNinjaNatural", "rhNinjaOthers"].forEach((id) =>
+      document.getElementById(id).addEventListener("change", onChange));
+
+    document.getElementById("rhNinjaStart").addEventListener("click", () => {
       if (RH.ninja) stopNinja(); else startNinja();
     });
+    drawNinjaBoard();
   }
 
   function startNinja() {
-    const [lo, hi] = RH.chart ? chartNoteRange() : [52, 76];
-    RH.ninja = { lo, hi, streak: 0, best: 0, hits: 0, target: null, lastHitAt: 0 };
+    RH.ninja = { streak: 0, best: 0, hits: 0, target: null, pos: null, lastHitAt: 0, hitUntil: 0 };
     document.getElementById("rhNinjaStartLabel").textContent = "Stop";
     nextNinjaTarget();
   }
+
   function stopNinja() {
     RH.ninja = null;
     document.getElementById("rhNinjaStartLabel").textContent = "Start";
     document.getElementById("rhNinjaTarget").textContent = "--";
+    document.getElementById("rhNinjaWhere").textContent = "Press Start - a note appears with where to play it.";
+    drawNinjaBoard();
   }
+
+  /** Every (string, fret) the current settings allow. */
+  function ninjaCandidates() {
+    const tuning = ninjaTuning();
+    const { frets, strings, natural } = NINJA.prefs;
+    const allowString = (s) => strings === "low" ? s <= 2 : strings === "high" ? s >= 3 : true;
+    const out = [];
+    for (let s = 0; s < tuning.length; s++) {
+      if (!allowString(s)) continue;
+      for (let f = 0; f <= frets; f++) {
+        if (natural && pitchClassName(tuning[s] + f).includes("#")) continue;
+        out.push({ string: s, fret: f });
+      }
+    }
+    return out;
+  }
+
   function nextNinjaTarget() {
     if (!RH.ninja) return;
-    const { lo, hi } = RH.ninja;
-    RH.ninja.target = lo + Math.floor(Math.random() * (hi - lo + 1));
+    const options = ninjaCandidates();
+    if (!options.length) return;
+    let pick, tries = 0;
+    do { pick = options[Math.floor(Math.random() * options.length)]; tries++; }
+    while (options.length > 1 && pick.string + ":" + pick.fret === NINJA.lastTargetKey && tries < 10);
+    NINJA.lastTargetKey = pick.string + ":" + pick.fret;
+
+    const tuning = ninjaTuning();
+    RH.ninja.pos = pick;
+    RH.ninja.target = tuning[pick.string] + pick.fret;
     document.getElementById("rhNinjaTarget").textContent = midiToName(RH.ninja.target);
+    document.getElementById("rhNinjaWhere").textContent = describePosition(pick, tuning);
+    drawNinjaBoard();
   }
+
+  function drawNinjaBoard() {
+    if (!NINJA.fretboard) return;
+    const tuning = ninjaTuning();
+    NINJA.fretboard.tuning = tuning;
+    NINJA.fretboard.maxFret = Math.max(5, NINJA.prefs.frets);
+    const n = RH.ninja;
+    const target = n && n.pos;
+    const others = target && NINJA.prefs.others
+      ? fretPositions(n.target, tuning, NINJA.fretboard.maxFret).filter((p) => p.string !== target.string || p.fret !== target.fret)
+      : [];
+    NINJA.fretboard.render({
+      target, others,
+      live: livePositions(tuning, NINJA.fretboard.maxFret),
+      hit: n && performance.now() < n.hitUntil,
+    });
+  }
+
   function judgeNinja(live) {
+    const heard = live && live.hz && live.clarity > 0.55 ? midiToName(Math.round(hzToMidi(live.hz)))
+      : (live && live.held && live.held.length ? live.held.map(midiToName).join(" ") : "--");
+    document.getElementById("rhNinjaHeard").textContent = heard;
+    drawNinjaBoard();
     if (!RH.ninja || RH.ninja.target == null) return;
     const now = performance.now();
     if (now - RH.ninja.lastHitAt < 400) return;
     if (noteMatches(RH.ninja.target)) {
       RH.ninja.lastHitAt = now;
+      RH.ninja.hitUntil = now + 350;
       RH.ninja.streak++;
       RH.ninja.hits++;
       RH.ninja.best = Math.max(RH.ninja.best, RH.ninja.streak);
       document.getElementById("rhNinjaStreak").textContent = RH.ninja.streak;
       document.getElementById("rhNinjaBest").textContent = RH.ninja.best;
       document.getElementById("rhNinjaHits").textContent = RH.ninja.hits;
-      nextNinjaTarget();
+      drawNinjaBoard();
+      setTimeout(nextNinjaTarget, 350); // a moment to see the green "got it" before moving on
     }
+  }
+
+  /* Play highway: the next note's place on the neck, kept close to the last
+     one (charts are pitches only, so the position is a suggestion). */
+  const PLAYFB = { fretboard: null, midi: null, pos: null };
+
+  function updatePlayFretboard(nextUp) {
+    const el = document.getElementById("rhPlayFretboard");
+    if (!el) return;
+    if (!PLAYFB.fretboard) { PLAYFB.fretboard = createFretboard(el); PLAYFB.fretboard.maxFret = 15; }
+    const tuning = (TUNINGS[(NINJA.prefs && NINJA.prefs.tuning) || "standard"] || TUNINGS.standard).notes;
+    PLAYFB.fretboard.tuning = tuning;
+    const midi = nextUp ? nextUp.midi : null;
+    if (midi !== PLAYFB.midi) {
+      PLAYFB.midi = midi;
+      const where = document.getElementById("rhPlayWhere");
+      if (midi == null) {
+        where.textContent = "Next note's place on the neck shows here.";
+      } else {
+        PLAYFB.pos = (nextUp.note && notePosition(nextUp.note, tuning)) || bestPosition(fretPositions(midi, tuning, 15), PLAYFB.pos);
+        where.textContent = PLAYFB.pos
+          ? midiToName(midi) + " - " + describePosition(PLAYFB.pos, tuning)
+          : midiToName(midi) + " - outside the guitar's range in this tuning";
+      }
+    }
+    el.style.display = RH.settings.view === "lanes" ? "" : "none"; // the neck view already is a fretboard
+    if (RH.settings.view === "lanes")
+      PLAYFB.fretboard.render({ target: PLAYFB.midi != null ? PLAYFB.pos : null, live: livePositions(tuning, 15) });
   }
 
   /* ---------------- capture pane ---------------- */
@@ -857,6 +1407,12 @@
     initSongsControls();
     initArcade();
     initCapture();
+    document.getElementById("rhMidiSetup").addEventListener("click", () => {
+      const nav = document.getElementById("navLaunchpad");
+      if (nav) nav.click();
+      const rig = document.querySelector('.fl-subnav button[data-pane="rig"]');
+      if (rig) rig.click();
+    });
     RH.session = newSession();
     resizeCanvases();
     onNative("rhLive", onLive);

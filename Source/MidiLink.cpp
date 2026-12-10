@@ -1,5 +1,6 @@
 #include "MidiLink.h"
 #include <algorithm>
+#include <cstring>
 
 namespace MidiLink
 {
@@ -102,15 +103,18 @@ namespace MidiLink
     void Hub::closePorts()
     {
         // MidiInput::stop() waits for an in-flight callback, which takes portLock: stop outside it.
-        std::unique_ptr<juce::MidiInput> oldIn;
+        std::unique_ptr<juce::MidiInput> oldIn, oldPlay;
         std::unique_ptr<juce::MidiOutput> oldOut;
         {
             std::lock_guard<std::mutex> g(portLock);
             oldIn = std::move(input);
+            oldPlay = std::move(playInput);
             oldOut = std::move(output);
         }
         if (oldIn != nullptr)
             oldIn->stop();
+        if (oldPlay != nullptr)
+            oldPlay->stop();
     }
 
     void Hub::tryOpen()
@@ -122,14 +126,30 @@ namespace MidiLink
                     return d.identifier;
             return {};
         };
-        const auto inId = find(juce::MidiInput::getAvailableDevices(), inputName);
+        const auto inputs = juce::MidiInput::getAvailableDevices();
+        const auto inId = find(inputs, inputName);
+        const auto playId = find(inputs, playInputName);
         const auto outId = find(juce::MidiOutput::getAvailableDevices(), outputName);
 
-        bool needIn, needOut;
+        bool needIn, needOut, needPlay;
         {
             std::lock_guard<std::mutex> g(portLock);
             needIn = input == nullptr && inId.isNotEmpty();
+            needPlay = playInput == nullptr && playId.isNotEmpty();
             needOut = output == nullptr && outId.isNotEmpty();
+        }
+        // The instrument port is its own CoreMIDI connection, even on the same device as the pedals.
+        if (needPlay)
+        {
+            auto newPlay = juce::MidiInput::openDevice(playId, &playReceiver);
+            if (newPlay != nullptr)
+            {
+                newPlay->start();
+                std::lock_guard<std::mutex> g(portLock);
+                if (playInput == nullptr) playInput = std::move(newPlay);
+            }
+            if (newPlay != nullptr)
+                newPlay->stop();
         }
         // Opened and started outside the lock (a started input can call back at
         // once, and the callback never touches the port members), then installed.
@@ -148,10 +168,11 @@ namespace MidiLink
 
     void Hub::timerCallback()
     {
-        juce::String inId, outId;
+        juce::String inId, outId, playId;
         {
             std::lock_guard<std::mutex> g(portLock);
             if (input != nullptr) inId = input->getIdentifier();
+            if (playInput != nullptr) playId = playInput->getIdentifier();
             if (output != nullptr) outId = output->getIdentifier();
         }
         auto present = [](const juce::Array<juce::MidiDeviceInfo>& devices, const juce::String& id)
@@ -163,40 +184,119 @@ namespace MidiLink
         };
         const bool inGone = inId.isNotEmpty() && !present(juce::MidiInput::getAvailableDevices(), inId);
         const bool outGone = outId.isNotEmpty() && !present(juce::MidiOutput::getAvailableDevices(), outId);
-        if (inGone || outGone)
+        const bool playGone = playId.isNotEmpty() && !present(juce::MidiInput::getAvailableDevices(), playId);
+        if (inGone || outGone || playGone)
         {
-            std::unique_ptr<juce::MidiInput> oldIn;
+            std::unique_ptr<juce::MidiInput> oldIn, oldPlay;
             std::unique_ptr<juce::MidiOutput> oldOut;
             {
                 std::lock_guard<std::mutex> g(portLock);
                 if (inGone) oldIn = std::move(input);
+                if (playGone) oldPlay = std::move(playInput);
                 if (outGone) oldOut = std::move(output);
             }
             if (oldIn != nullptr)
                 oldIn->stop();
+            if (oldPlay != nullptr)
+                oldPlay->stop();
         }
         tryOpen();
+    }
+
+    void Hub::setOwner(void* key)
+    {
+        owner = key;
+        audioOwner.store(key);
     }
 
     void Hub::registerOwner(void* key, Perform perform)
     {
         owners.emplace_back(key, std::move(perform));
         if (owner == nullptr)
-            owner = key;
+            setOwner(key);
     }
 
     void Hub::unregisterOwner(void* key)
     {
         owners.erase(std::remove_if(owners.begin(), owners.end(), [key](const auto& o) { return o.first == key; }), owners.end());
         if (owner == key)
-            owner = owners.empty() ? nullptr : owners.back().first;
+            setOwner(owners.empty() ? nullptr : owners.back().first);
     }
 
     void Hub::claim(void* key)
     {
         for (const auto& o : owners)
             if (o.first == key)
-                owner = key;
+                setOwner(key);
+    }
+
+    void Hub::setPlayInput(const juce::String& name)
+    {
+        std::unique_ptr<juce::MidiInput> old;
+        {
+            std::lock_guard<std::mutex> g(portLock);
+            old = std::move(playInput);
+        }
+        if (old != nullptr)
+            old->stop();
+        playInputName = name;
+        save();
+        tryOpen();
+    }
+
+    void Hub::refreshMappedSnapshot()
+    {
+        std::lock_guard<std::mutex> g(mapLock);
+        mappedTriggers.clear();
+        for (const auto& m : mappings)
+            mappedTriggers.push_back(m.trigger);
+    }
+
+    void Hub::PlayReceiver::handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage& m)
+    {
+        // Notes, controllers, pitch bend, aftertouch: up to 3 bytes. No SysEx, no clock.
+        const int size = m.getRawDataSize();
+        if (size < 1 || size > 3 || m.getRawData()[0] >= 0xf0)
+            return;
+        // A pedal learned for an action is a control, not a note to play.
+        const auto t = Trigger::fromMessage(m);
+        if (t.kind != Trigger::none)
+        {
+            std::lock_guard<std::mutex> g(hub.mapLock);
+            for (const auto& mapped : hub.mappedTriggers)
+                if (mapped.sameSource(t))
+                    return;
+        }
+        const auto scope = hub.playFifo.write(1);
+        auto* e = scope.blockSize1 > 0 ? &hub.playBuf[(size_t) scope.startIndex1]
+                : scope.blockSize2 > 0 ? &hub.playBuf[(size_t) scope.startIndex2] : nullptr;
+        if (e == nullptr)
+            return; // full: nobody has been draining - drop rather than block
+        std::memcpy(e->bytes, m.getRawData(), (size_t) size);
+        e->size = size;
+        e->ms = juce::Time::getMillisecondCounter();
+    }
+
+    void Hub::drainPlayMidi(void* key, juce::MidiBuffer& into) noexcept
+    {
+        if (key == nullptr || key != audioOwner.load())
+            return;
+        const juce::SpinLock::ScopedTryLockType lock(drainLock);
+        if (!lock.isLocked())
+            return;
+        const auto now = juce::Time::getMillisecondCounter();
+        const auto scope = playFifo.read(playFifo.getNumReady());
+        auto take = [&](int start, int count)
+        {
+            for (int i = 0; i < count; ++i)
+            {
+                const auto& e = playBuf[(size_t) (start + i)];
+                if (now - e.ms <= 300) // stale = the host wasn't processing; don't play it late
+                    into.addEvent(e.bytes, e.size, 0);
+            }
+        };
+        take(scope.startIndex1, scope.blockSize1);
+        take(scope.startIndex2, scope.blockSize2);
     }
 
     void Hub::setDevices(const juce::String& in, const juce::String& out)
@@ -222,6 +322,7 @@ namespace MidiLink
         if (juce::isPositiveAndBelow(index, (int) mappings.size()))
         {
             mappings.erase(mappings.begin() + index);
+            refreshMappedSnapshot();
             save();
         }
     }
@@ -308,6 +409,7 @@ namespace MidiLink
                            mappings.end());
             mappings.push_back({ t, learnAction, learnArg });
             learning = false;
+            refreshMappedSnapshot();
             save();
             return;
         }
@@ -339,10 +441,12 @@ namespace MidiLink
         o->setProperty("outputs", outs);
         o->setProperty("input", inputName);
         o->setProperty("output", outputName);
+        o->setProperty("playInput", playInputName);
         {
             std::lock_guard<std::mutex> g(portLock);
             o->setProperty("inputOpen", input != nullptr);
             o->setProperty("outputOpen", output != nullptr);
+            o->setProperty("playInputOpen", playInput != nullptr);
         }
 
         juce::Array<juce::var> maps;
@@ -390,6 +494,7 @@ namespace MidiLink
             std::lock_guard<std::mutex> g(portLock);
             o->setProperty("inputOpen", input != nullptr);
             o->setProperty("outputOpen", output != nullptr);
+            o->setProperty("playInputOpen", playInput != nullptr);
         }
         return juce::var(o);
     }
@@ -401,6 +506,7 @@ namespace MidiLink
             return;
         inputName = v.getProperty("input", "").toString();
         outputName = v.getProperty("output", "").toString();
+        playInputName = v.getProperty("playInput", "").toString();
         katanaMidiChannel = juce::jlimit(1, 16, (int) v.getProperty("katanaMidiChannel", 1));
         if (const auto* arr = v.getProperty("katanaPrograms", juce::var()).getArray())
             for (int i = 0; i < numKatanaChannels && i < arr->size(); ++i)
@@ -428,6 +534,7 @@ namespace MidiLink
         if (auto* links = v.getProperty("presetLinks", juce::var()).getDynamicObject())
             for (const auto& p : links->getProperties())
                 presetLinks[p.name.toString()] = (int) p.value;
+        refreshMappedSnapshot();
     }
 
     void Hub::save() const
@@ -435,6 +542,7 @@ namespace MidiLink
         auto* o = new juce::DynamicObject();
         o->setProperty("input", inputName);
         o->setProperty("output", outputName);
+        o->setProperty("playInput", playInputName);
         o->setProperty("katanaMidiChannel", katanaMidiChannel);
         juce::Array<juce::var> programs;
         for (int p : katanaPrograms)

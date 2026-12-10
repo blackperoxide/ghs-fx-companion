@@ -2,6 +2,7 @@
 
 #include <juce_audio_devices/juce_audio_devices.h>
 #include <array>
+#include <atomic>
 #include <functional>
 #include <map>
 #include <mutex>
@@ -14,6 +15,10 @@
  *
  *  - In: learned pedal/controller messages trigger GHS actions (chord pads,
  *    the chord loop, Flip, Rack bypass, preset changes, Katana channels).
+ *  - Instrument in: a MIDI guitar/keyboard opened directly, its notes fed
+ *    straight into GHS's own MIDI (Riff House, one-finger chords, Rack
+ *    instruments) - so it works even when the host doesn't route MIDI to
+ *    an effect plugin (Logic doesn't, by default).
  *  - Out: Program Changes to an amp - built around the BOSS Katana's
  *    channels (Panel, A1-A4, B1-B4), sent from buttons or when a linked
  *    Rack chain preset loads. Tone editing stays in the amp's own editor
@@ -87,6 +92,14 @@ namespace MidiLink
 
         /** Empty name = not used. Saved. */
         void setDevices(const juce::String& inputName, const juce::String& outputName);
+        /** Instrument MIDI opened directly by GHS. Empty = off. Saved. */
+        void setPlayInput(const juce::String& name);
+
+        /** Audio thread: if `key` is the active instance, appends instrument MIDI
+            received since the last call (at sample 0; anything older than 300 ms
+            is dropped rather than played late). Never blocks or allocates past
+            the buffer's reserved size. */
+        void drainPlayMidi(void* key, juce::MidiBuffer& into) noexcept;
 
         void startLearn(Action, int arg); // the next message heard gets mapped to this
         void cancelLearn();
@@ -104,8 +117,9 @@ namespace MidiLink
         /** Pure matching (also used by tests): every mapping this trigger fires. */
         static std::vector<Mapping> match(const std::vector<Mapping>&, const Trigger&);
 
-        /** Testing hook: handle a message as if it came from the input port. */
+        /** Testing hooks: handle a message as if it came from the pedal / instrument port. */
         void injectForTest(const juce::MidiMessage& m) { handleIncomingMidiMessage(nullptr, m); }
+        void injectPlayForTest(const juce::MidiMessage& m) { playReceiver.handleIncomingMidiMessage(nullptr, m); }
         /** Testing hook: use this folder instead of the user settings folder. */
         explicit Hub(const juce::File& settingsFolderOverride);
 
@@ -113,6 +127,26 @@ namespace MidiLink
         void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage&) override; // MIDI thread
         void timerCallback() override; // hot-plug: Bluetooth MIDI ports come and go
         void handleOnMessageThread(const Trigger&);
+        void setOwner(void* key);
+        void refreshMappedSnapshot();
+
+        struct PlayReceiver : juce::MidiInputCallback
+        {
+            explicit PlayReceiver(Hub& h) : hub(h) {}
+            void handleIncomingMidiMessage(juce::MidiInput*, const juce::MidiMessage&) override; // MIDI thread
+            Hub& hub;
+        };
+        PlayReceiver playReceiver { *this };
+
+        struct PlayEvent { juce::uint8 bytes[3]; int size; juce::uint32 ms; };
+        static constexpr int playFifoSize = 512;
+        juce::AbstractFifo playFifo { playFifoSize };
+        std::array<PlayEvent, playFifoSize> playBuf {};
+        juce::SpinLock drainLock; // two instances' audio threads can overlap for a block when ownership moves
+        std::atomic<void*> audioOwner { nullptr };
+
+        mutable std::mutex mapLock; // guards mappedTriggers (read on the MIDI thread)
+        std::vector<Trigger> mappedTriggers; // pedal messages, kept out of the instrument feed
         void tryOpen();
         void closePorts();
         void load();
@@ -121,12 +155,13 @@ namespace MidiLink
 
         juce::File folder;
 
-        mutable std::mutex portLock; // guards the two ports only
+        mutable std::mutex portLock; // guards the three ports only
         std::unique_ptr<juce::MidiInput> input;
+        std::unique_ptr<juce::MidiInput> playInput;
         std::unique_ptr<juce::MidiOutput> output;
 
         // Message thread only from here down.
-        juce::String inputName, outputName;
+        juce::String inputName, outputName, playInputName;
         std::vector<Mapping> mappings;
         int katanaMidiChannel = 1;
         std::array<int, numKatanaChannels> katanaPrograms { 0, 1, 2, 3, 4, 5, 6, 7, 8 };
