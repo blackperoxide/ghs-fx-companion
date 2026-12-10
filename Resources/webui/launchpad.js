@@ -465,6 +465,23 @@
 
   function build(root) {
     root.innerHTML = `
+      <div class="ch-section">
+        <div class="ch-section-head"><span>Phone remote</span><span class="muted small">chord pads, Flip and Rack from your phone's browser - the sound stays on this Mac</span></div>
+        <div class="fl-row">
+          <label><input type="checkbox" id="rmEnabled" /> On</label>
+          <span class="rg-dot" id="rmDot"></span>
+          <span id="rmInfo" class="muted small">Off.</span>
+          <span class="fl-spacer"></span>
+          <button id="rmNewCode" class="btn btn-ghost small">New code</button>
+          <button id="rmForget" class="btn btn-ghost small">Forget phones</button>
+        </div>
+        <div id="rmDetails" class="rm-details hidden">
+          <div class="rm-code-wrap"><span class="muted small">Pairing code</span><span id="rmCode" class="rm-code">------</span></div>
+          <div class="rm-urls"><span class="muted small">On your phone (same Wi-Fi), open:</span><div id="rmUrls"></div></div>
+        </div>
+        <p class="muted small rg-help">Home Wi-Fi only - it's plain HTTP, so don't turn it on on a public network. If macOS asks whether to allow incoming connections, allow it.</p>
+      </div>
+
       <div class="fl-row">
         <label>Pedals / controller in <select id="rgIn" class="select"></select></label>
         <span class="rg-dot" id="rgInDot"></span>
@@ -699,13 +716,49 @@
     if (learnJustFinished || countChanged) refresh();
   }
 
-  async function refresh() { await apply(callNative("mlGetState")); }
+  /* ---------------- phone remote ---------------- */
+
+  function renderRemote(st) {
+    if (!st || typeof st !== "object") return;
+    $("rmEnabled").checked = !!st.enabled;
+    $("rmDot").className = "rg-dot" + (st.running ? " ok" : "");
+    $("rmInfo").textContent = st.error ? st.error
+      : st.running ? (st.phones ? st.phones + (st.phones === 1 ? " phone paired." : " phones paired.") : "Waiting for a phone to pair.")
+      : st.enabled ? "Starting..." : "Off.";
+    $("rmDetails").classList.toggle("hidden", !st.running);
+    $("rmCode").textContent = st.code || "------";
+    const urls = $("rmUrls");
+    urls.innerHTML = "";
+    (st.urls || []).forEach((u) => {
+      const d = document.createElement("div");
+      d.className = "rm-url";
+      d.textContent = u;
+      urls.appendChild(d);
+    });
+    $("rmNewCode").disabled = !st.running;
+  }
+
+  function wireRemote() {
+    $("rmEnabled").addEventListener("change", async (e) => renderRemote(await callNative("rmSetEnabled", e.target.checked)));
+    $("rmNewCode").addEventListener("click", async () => renderRemote(await callNative("rmNewCode")));
+    $("rmForget").addEventListener("click", async () => renderRemote(await callNative("rmForget")));
+    // Paired-phone count and code changes (5 wrong tries -> new code) show up without a click.
+    setInterval(async () => {
+      if (RG.root && RG.root.classList.contains("on") && RG.root.offsetParent !== null) renderRemote(await callNative("rmGetStatus"));
+    }, 2000);
+  }
+
+  async function refresh() {
+    await apply(callNative("mlGetState"));
+    renderRemote(await callNative("rmGetStatus"));
+  }
   RG.refresh = refresh;
 
   RG.init = function (root) {
     RG.root = root;
     build(root);
     wire();
+    wireRemote();
     onNative("mlLive", onLive);
     refresh();
   };

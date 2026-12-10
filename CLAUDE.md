@@ -1,6 +1,24 @@
 # Handoff: GHS FX Companion
 
-## Newest work: chart import with exact fingering (branch `ghs-studio-full`, 2026-12-10)
+## Newest work: phone remote + host latency (branch `ghs-studio-full`, 2026-12-10)
+- Phone remote (`Source/RemoteServer.*`, `Resources/webui/remote.html`): a small HTTP server
+  (juce::StreamingSocket, ports 8780-8789, all interfaces) serving one self-contained phone page.
+  Off by default; Rig tab > Phone remote turns it on, shows the URLs (hostname.local + LAN IPs)
+  and a 6-digit pairing code. Pairing gives the phone a random 128-bit token (phone localStorage;
+  Mac side in ~/Library/Application Support/GHS FX Companion/Remote.json so phones stay paired).
+  5 wrong codes -> new code. Only a fixed call list (processor's handleRemoteCall): chord pads/
+  settings/target/loop/all-off, Flip profiles/reverse/back/heart/play, Rack bypass + preset load,
+  state/live. Plain HTTP - home Wi-Fi only (UI says so). Remembered as on, but only starts
+  listening once a GHS window opens (never during host scanning/validation). One server per
+  process; calls go to the most recently opened instance.
+- The Rack now reports its latency to the host (series + slowest lane), re-checked at 2 Hz.
+VERIFIED: server test over real HTTP with curl (16 checks: serving, path tricks, unpaired/wrong
+code refused, pairing, calls on the message thread, live, lockout, forget, restart behaviour);
+end-to-end in Chromium as an iPhone 13 against the real server + real ChordEngine state (pair,
+pads, scale change, bypass, Flip, reload stays paired). All sources compile. NOT verified: macOS
+firewall prompt, a real phone on real Wi-Fi, Logic's delay compensation with the new latency.
+
+## Chart import with exact fingering (branch `ghs-studio-full`, 2026-12-10)
 `Source/ArrangementImport.*` reads Rocksmith-style arrangement XML (the open format EOF and
 DLC Builder write; on macOS DLC Builder saves these XMLs when it opens a custom song). Riff House
 > Songs > "Import chart XML (exact fingering)..." takes one XML or a folder (and its

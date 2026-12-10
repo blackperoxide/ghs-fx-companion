@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "BinaryData.h"
 #include <algorithm>
 #include "PluginEditor.h"
 #include "PluginScanning.h"
@@ -118,6 +119,96 @@ GHSFXCompanionProcessor::GHSFXCompanionProcessor()
     midiLink->registerOwner(this, [this](MidiLink::Action a, int arg, bool pressed) { performMidiLinkAction(a, arg, pressed); });
 
     startTimerHz(2); // latency reporting, see computeChainLatency()
+
+    remote->registerOwner(this, [this](const juce::String& name, const juce::var& args) { return handleRemoteCall(name, args); });
+    remote->setResources([](const juce::String& path) -> std::optional<Remote::Server::Resource>
+    {
+        if (path != "remote.html")
+            return std::nullopt;
+        Remote::Server::Resource r;
+        r.data.append(BinaryData::remote_html, (size_t) BinaryData::remote_htmlSize);
+        r.mime = "text/html; charset=utf-8";
+        return r;
+    });
+}
+
+juce::var GHSFXCompanionProcessor::handleRemoteCall(const juce::String& name, const juce::var& args)
+{
+    auto obj = [] { return new juce::DynamicObject(); };
+    const auto arg0 = args.isArray() && args.size() > 0 ? args[0] : juce::var();
+
+    if (name == "state" || name == "live")
+    {
+        auto* o = obj();
+        o->setProperty("chordsLive", chords.getLiveState());
+        auto flipState = flip.getLiveState();
+        auto* f = obj();
+        f->setProperty("playing", flipState.getProperty("playing", false));
+        f->setProperty("profile", flipState.getProperty("profile", ""));
+        f->setProperty("file", flipState.getProperty("loadedFileName", ""));
+        o->setProperty("flip", juce::var(f));
+
+        juce::Array<juce::var> rack;
+        for (int i = 0; i < maxChainSlots; ++i)
+        {
+            auto* s = obj();
+            s->setProperty("index", i);
+            s->setProperty("name", chain[(size_t) i].plugin != nullptr ? juce::var(chain[(size_t) i].plugin->getName()) : juce::var());
+            s->setProperty("bypassed", chain[(size_t) i].bypassParam->get());
+            rack.add(juce::var(s));
+        }
+        o->setProperty("rack", rack);
+
+        if (name == "state") // the heavier parts only when the page asks for them
+        {
+            o->setProperty("chords", chords.getState());
+            juce::Array<juce::var> presets;
+            for (const auto& p : getChainPresetNames())
+                presets.add(p);
+            o->setProperty("presets", presets);
+            o->setProperty("currentPreset", currentPresetName);
+        }
+        return juce::var(o);
+    }
+
+    auto* ok = obj();
+    ok->setProperty("ok", true);
+    const juce::var done(ok);
+
+    if (name == "chPadDown") { chords.padDown((int) arg0); return done; }
+    if (name == "chPadUp") { chords.padUp((int) arg0); return done; }
+    if (name == "chAllOff") { chords.allOff(); return done; }
+    if (name == "chLoop") { chords.toggleProgressionLoop(); return done; }
+    if (name == "chSetSettings") { chords.setSettings(Chords::withChanges(chords.getSettings(), arg0)); return done; }
+    if (name == "chSetTargetSlot") { chords.setTargetSlot((int) arg0); return done; }
+    if (name == "flPress")
+    {
+        const auto profile = arg0.toString();
+        if (profile == "bounce" || profile == "roll" || profile == "drift" || profile == "space")
+            flip.flip(profile);
+        return done;
+    }
+    if (name == "flReverse") { flip.reverse(); return done; }
+    if (name == "flBack") { flip.back(); return done; }
+    if (name == "flHeart") { flip.heartCurrent(); return done; }
+    if (name == "flPlay") { flip.setPlaying(!(bool) flip.getLiveState().getProperty("playing", false)); return done; }
+    if (name == "rkBypass")
+    {
+        const int slot = (int) arg0;
+        if (isValidSlot(slot) && chain[(size_t) slot].plugin != nullptr)
+            *chain[(size_t) slot].bypassParam = !chain[(size_t) slot].bypassParam->get();
+        return done;
+    }
+    if (name == "rkPreset")
+    {
+        if (getChainPresetNames().contains(arg0.toString()))
+            loadChainPreset(arg0.toString());
+        return done;
+    }
+
+    auto* err = obj();
+    err->setProperty("error", "Unknown call.");
+    return juce::var(err);
 }
 
 int GHSFXCompanionProcessor::computeChainLatency() const
@@ -155,6 +246,7 @@ GHSFXCompanionProcessor::~GHSFXCompanionProcessor()
 {
     stopTimer();
     midiLink->unregisterOwner(this);
+    remote->unregisterOwner(this);
     for (int i = 0; i < maxChainSlots; ++i)
         unloadSlot(i);
 }

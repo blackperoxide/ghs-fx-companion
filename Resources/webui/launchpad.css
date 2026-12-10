@@ -175,3 +175,11 @@
 .rg-mapping .icon-btn { margin-left: auto; }
 .rg-trigger { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 110px; }
 #rgLearn.learning { background: var(--amber, #e0a458); border-color: var(--amber, #e0a458); }
+
+/* ---------------- Phone remote (Rig pane) ---------------- */
+
+.rm-details { display: flex; flex-wrap: wrap; gap: 16px 28px; align-items: center; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-elev); }
+.rm-details.hidden { display: none; }
+.rm-code-wrap, .rm-urls { display: flex; flex-direction: column; gap: 4px; }
+.rm-code { font-size: 34px; font-weight: 800; letter-spacing: 0.18em; color: var(--accent); font-variant-numeric: tabular-nums; }
+.rm-url { font-size: 15px; font-weight: 700; user-select: text; }

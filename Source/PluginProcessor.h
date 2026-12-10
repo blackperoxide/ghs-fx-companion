@@ -11,6 +11,7 @@
 #include "FlipEngine.h"
 #include "ChordEngine.h"
 #include "MidiLink.h"
+#include "RemoteServer.h"
 
 /**
  * Milestone 2: this processor hosts a bounded rack of third-party plugins in
@@ -199,6 +200,9 @@ public:
     /** MIDI Link (see MidiLink.h): pedals in, Katana channel changes out. One hub per process. */
     MidiLink::Hub& getMidiLink() { return *midiLink; }
 
+    /** Phone remote over Wi-Fi (see RemoteServer.h). One server per process. */
+    Remote::Server& getRemote() { return *remote; }
+
 private:
     /** Total delay the Rack adds (series slots + the slowest parallel lane), so the
         host can compensate. Message thread; re-checked twice a second because a
@@ -209,6 +213,9 @@ private:
     /** A learned pedal/controller action, on the message thread (MidiLink::Hub calls it). */
     void performMidiLinkAction(MidiLink::Action, int arg, bool pressed);
     juce::SharedResourcePointer<MidiLink::Hub> midiLink;
+    juce::SharedResourcePointer<Remote::Server> remote;
+    /** The phone remote's fixed list of calls. Message thread. Unknown names do nothing. */
+    juce::var handleRemoteCall(const juce::String& name, const juce::var& args);
     juce::String currentPresetName; // for pedal next/previous preset
 
     Chords::Engine chords;
