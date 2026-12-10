@@ -69,6 +69,9 @@ namespace RiffHouse
         juce::var importMidi(const juce::File& file, const juce::String& instrument);
         /** Background. Song folder from tools/riffhouse_import.py (song.json + stems + midi). */
         void importSongFolderAsync(const juce::File& folder, std::function<void(juce::var)> onDone);
+        /** Background. Rocksmith-style arrangement XML (one file, or a folder of them) - charts with
+            real string/fret/technique data (see ArrangementImport.h). Result: { charts, titles, skipped, audio }. */
+        void importArrangementAsync(const juce::File& fileOrFolder, std::function<void(juce::var)> onDone);
 
         juce::var listCharts();
         /** Returns the chart JSON and loads its backing (minus the part, unless hearPart). */

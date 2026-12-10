@@ -795,9 +795,25 @@ juce::WebBrowserComponent::Options& GHSFXCompanionEditor::addRiffHouseFunctions(
         .withNativeFunction("rhRevealInbox", [](Args, Done done) { RiffHouse::inboxFolder().startAsProcess(); done({}); })
         .withNativeFunction("rhImport", [this](Args a, Done done)
         {
-            // kind: "file" (audio or MIDI) or "folder" (song folder from tools/riffhouse_import.py)
+            // kind: "file" (audio or MIDI), "folder" (song folder from tools/riffhouse_import.py),
+            // or "arrangement" (Rocksmith-style arrangement XML - a file or a folder of them)
             const auto kind = a.size() > 0 ? a[0].toString() : juce::String("file");
             const auto instrument = a.size() > 1 ? a[1].toString() : juce::String("guitar");
+            if (kind == "arrangement")
+            {
+                riffFileChooser = std::make_unique<juce::FileChooser>(
+                    "Choose an arrangement XML (or the folder holding a song's XML files)",
+                    juce::File::getSpecialLocation(juce::File::userMusicDirectory), "*.xml");
+                riffFileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles
+                                                 | juce::FileBrowserComponent::canSelectDirectories,
+                    [this, done](const juce::FileChooser& fc)
+                    {
+                        const auto f = fc.getResult();
+                        if (f == juce::File()) { done({}); return; }
+                        ghsProcessor.getRiffHouse().importArrangementAsync(f, done);
+                    });
+                return;
+            }
             const bool folder = kind == "folder";
             riffFileChooser = std::make_unique<juce::FileChooser>(
                 folder ? "Choose a Riff House song folder" : "Choose a song, stem or MIDI file",

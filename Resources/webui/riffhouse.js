@@ -284,6 +284,7 @@
         <div class="rh-controls">
           <button id="rhImportFile" class="btn btn-ghost small">Import audio/MIDI file...</button>
           <button id="rhImportFolder" class="btn btn-ghost small">Import song folder...</button>
+          <button id="rhImportArrangement" class="btn btn-ghost small" title="Rocksmith-style arrangement XML (from DLC Builder / EOF): real string, fret and techniques for every note. Pick one XML or the folder holding them; song audio next to it becomes the backing.">Import chart XML (exact fingering)...</button>
           <button id="rhRevealInbox" class="btn btn-ghost small">Reveal Inbox</button>
           <button id="rhRefreshCharts" class="btn btn-ghost small">Refresh</button>
         </div>
@@ -510,12 +511,21 @@
       drawPitchAxis(ctx, w, hitY, lo, hi, span);
     }
 
+    // A chord is one strum: hitting (or missing) one of its notes settles the whole chord.
+    const settleChord = (i) => {
+      const c = notes[i].length >= 7 ? notes[i][6] : -1;
+      if (c < 0) return;
+      for (let j = Math.max(0, i - 8); j < Math.min(notes.length, i + 9); j++)
+        if (j !== i && notes[j].length >= 7 && notes[j][6] === c) RH.session.judged.add(j);
+    };
+    const chordLabelled = new Set();
+
     let nextUp = null; // the soonest un-judged note - drives the big "Play this" readout
     for (let i = 0; i < notes.length; i++) {
       const [t, dur, midi] = notes[i];
       const dt = t - pos;
       if (dt < -MISS_WINDOW || dt > LOOKAHEAD_SEC) {
-        if (dt < -MISS_WINDOW && !RH.session.judged.has(i)) judgeMiss(i);
+        if (dt < -MISS_WINDOW && !RH.session.judged.has(i)) { judgeMiss(i); settleChord(i); }
         continue;
       }
       if (dt > memoryCutoff) continue;
@@ -524,7 +534,7 @@
 
       let hitX;
       if (neck) {
-        hitX = drawNeckNote(ctx, geo, notePosition(notes[i], tuning), dt, dur, judged);
+        hitX = drawNeckNote(ctx, geo, notePosition(notes[i], tuning), dt, dur, judged, notes[i], chordLabelled);
       } else {
         const y = hitY - dt / LOOKAHEAD_SEC * hitY;
         const x = ((midi - lo) / span) * (w * 0.9) + w * 0.05;
@@ -545,14 +555,18 @@
         maybeWaitForNote(midi);
       }
       if (!judged && Math.abs(dt) <= HIT_GOOD) {
-        if (noteMatches(midi)) {
+        const c = notes[i].length >= 7 ? notes[i][6] : -1;
+        const chordMatch = c >= 0 && notes.some((n, j) => Math.abs(j - i) <= 8 && n[6] === c && noteMatches(n[2]));
+        if (noteMatches(midi) || chordMatch) {
           const perfect = judgeHit(i, Math.abs(dt));
+          settleChord(i);
           if (hitX) spawnHitParticles(hitX.x, hitX.y, perfect);
         }
       }
     }
 
     if (neck) drawNeckLanding(ctx, geo, nextUp, tuning);
+    drawSection(ctx, pos);
     drawNextNoteReadout(ctx, w, nextUp);
     updatePlayFretboard(nextUp);
     if (neck) drawNeckLive(ctx, geo, tuning); else drawLiveMarker(ctx, w, hitY);
@@ -577,12 +591,18 @@
   const NOTE_POS = new WeakMap(); // chart note -> { string, fret }
   let notePosKey = "";
 
+  /** Arrangement-XML charts bring their own tuning (and 4 strings for bass). */
   function currentTuning() {
+    if (RH.chart && Array.isArray(RH.chart.tuning) && RH.chart.tuning.length) return RH.chart.tuning;
     return (TUNINGS[(NINJA.prefs && NINJA.prefs.tuning) || "standard"] || TUNINGS.standard).notes;
   }
 
+  /** True when the chart's notes carry the real string/fret (imported arrangement XML). */
+  function chartHasPositions() { return !!(RH.chart && RH.chart.positions); }
+
   /** Suggested place for a chart note, worked out once per chart + tuning, in time order. */
   function notePosition(note, tuning) {
+    if (chartHasPositions() && note.length >= 5) return { string: note[3], fret: note[4] };
     const key = tuning.join(",");
     if (key !== notePosKey || !NOTE_POS.has(note)) {
       notePosKey = key;
@@ -605,7 +625,7 @@
       if (dt < -0.5) continue;
       if (dt > LOOKAHEAD_SEC) break;
       const p = notePosition(n, tuning);
-      if (p) maxFret = Math.max(maxFret, Math.min(15, p.fret + 1));
+      if (p) maxFret = Math.max(maxFret, Math.min(24, p.fret + 1));
     }
     const left = w * 0.07, right = w * 0.97, openW = (right - left) * 0.06;
     const nut = left + openW;
@@ -619,8 +639,9 @@
     return {
       w, h, maxFret, wires, nut, left, right, top, bottom,
       cx: w / 2, horizon: h * 0.06, depth: 3.4,
-      fretX: (f) => f === 0 ? left + openW / 2 : (wires[f - 1] + wires[f]) / 2,
-      rowY: (s) => top + ((5 - s) / 5) * (bottom - top), // high e on top, low E at the bottom
+      strings: tuning.length,
+      fretX: (f) => f === 0 ? left + openW / 2 : (wires[f - 1] + wires[Math.min(f, maxFret)]) / 2,
+      rowY: (s) => top + ((tuning.length - 1 - s) / Math.max(1, tuning.length - 1)) * (bottom - top), // highest string on top
     };
   }
 
@@ -641,10 +662,17 @@
     ctx.fillStyle = floor;
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath(); ctx.fill();
 
-    // Hand-position band: the frets the next couple of seconds need.
+    // Hand-position band: the chart's own anchor (where the charter put the hand),
+    // else the frets the next couple of seconds need.
     const tuning = currentTuning();
     let lo = Infinity, hi = -Infinity;
-    for (const n of notes) {
+    const anchors = RH.chart && RH.chart.anchors;
+    if (anchors && anchors.length) {
+      let current = null;
+      for (const a of anchors) { if (a[0] <= pos + 0.25) current = a; else break; }
+      if (current) { lo = Math.max(1, current[1]); hi = Math.min(geo.maxFret, current[1] + Math.max(1, Math.round(current[2])) - 1); }
+    }
+    if (!(lo <= hi)) for (const n of notes) {
       const dt = n[0] - pos;
       if (dt < -0.2) continue;
       if (dt > 2.0) break;
@@ -693,11 +721,11 @@
       ctx.fillStyle = inBand ? "#5ec8b8" : "rgba(255,255,255,0.45)";
       ctx.fillText(String(f), geo.fretX(f), geo.bottom + 30 * dpr);
     }
-    for (let st = 0; st < 6; st++) {
+    for (let st = 0; st < geo.strings; st++) {
       const y = geo.rowY(st);
       ctx.strokeStyle = STRING_COLORS[st];
       ctx.globalAlpha = 0.85;
-      ctx.lineWidth = (3.4 - st * 0.4) * dpr;
+      ctx.lineWidth = (3.4 - st * (2.4 / Math.max(1, geo.strings - 1))) * dpr;
       ctx.beginPath(); ctx.moveTo(geo.left, y); ctx.lineTo(geo.right, y); ctx.stroke();
       ctx.globalAlpha = 1;
       ctx.fillStyle = STRING_COLORS[st];
@@ -706,8 +734,16 @@
     }
   }
 
+  // Short marks for techniques an arrangement chart spells out (bit flags from ArrangementImport.h).
+  const TECHNIQUES = [[1, "H"], [2, "P"], [4, "/"], [8, "b"], [16, "PM"], [32, "\u25C7"], [64, "\u00D7"],
+    [128, "tr"], [256, "~"], [512, ">"], [1024, "T"], [2048, "PH"]];
+  function techniqueLabel(flags) {
+    if (!flags) return "";
+    return TECHNIQUES.filter(([bit]) => flags & bit).map(([, mark]) => mark).join(" ");
+  }
+
   /** One note gem; returns where it lands (for hit sparks). */
-  function drawNeckNote(ctx, geo, p, dt, dur, judged) {
+  function drawNeckNote(ctx, geo, p, dt, dur, judged, note, chordLabelled) {
     if (!p) return null;
     const dpr = window.devicePixelRatio || 1;
     const z = Math.max(0, dt) / LOOKAHEAD_SEC;
@@ -752,6 +788,24 @@
       ctx.font = `800 ${Math.max(9, 17 * head.k) * dpr}px sans-serif`;
       ctx.textAlign = "center";
       ctx.fillText(open ? "0" : String(p.fret), gx, head.y + 6 * dpr * head.k);
+
+      // Technique marks just above the gem (hammer-on, slide, bend, palm mute...).
+      const tech = note ? techniqueLabel(note[5]) : "";
+      if (tech && head.k > 0.35) {
+        ctx.fillStyle = "rgba(255,255,255,0.9)";
+        ctx.font = `700 ${Math.max(8, 12 * head.k) * dpr}px sans-serif`;
+        ctx.fillText(tech, gx, head.y - gh / 2 - 4 * dpr * head.k);
+      }
+      // Chord name once per chord, above its notes.
+      const chordIdx = note && note.length >= 7 ? note[6] : -1;
+      const chords = RH.chart && RH.chart.chords;
+      if (chordIdx >= 0 && chords && chords[chordIdx] && chords[chordIdx][1] && chordLabelled && !chordLabelled.has(chordIdx)) {
+        chordLabelled.add(chordIdx);
+        const top = project(geo, bx, geo.rowY(geo.strings - 1), z);
+        ctx.fillStyle = "#fff";
+        ctx.font = `800 ${Math.max(10, 18 * head.k) * dpr}px sans-serif`;
+        ctx.fillText(chords[chordIdx][1], gx, top.y - 22 * dpr * head.k);
+      }
     }
     ctx.globalAlpha = 1;
     return { x: open ? geo.nut + openSpan / 2 : bx, y: by };
@@ -796,6 +850,20 @@
       if (!p) return;
       ctx.beginPath(); ctx.arc(geo.fretX(p.fret), geo.rowY(p.string), 8 * dpr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     });
+  }
+
+  /** Current song section (from arrangement charts), top-left of the stage. */
+  function drawSection(ctx, pos) {
+    const sections = RH.chart && RH.chart.sections;
+    if (!sections || !sections.length) return;
+    let current = null;
+    for (const s of sections) { if (s[0] <= pos + 0.05) current = s; else break; }
+    if (!current) return;
+    const dpr = window.devicePixelRatio || 1;
+    ctx.textAlign = "left";
+    ctx.fillStyle = "rgba(255,255,255,0.6)";
+    ctx.font = `700 ${13 * dpr}px sans-serif`;
+    ctx.fillText(current[1].toUpperCase(), 14 * dpr, 24 * dpr);
   }
 
   function roundRect(ctx, x, y, w, h, r) {
@@ -1137,7 +1205,7 @@
         const card = document.createElement("div");
         card.className = "rh-chart-card";
         card.innerHTML = `<span class="title">${escapeHtml(c.title || "Untitled")}</span>
-          <span class="meta">${escapeHtml(c.instrument || "")} · ${c.bpm ? c.bpm + " bpm" : ""}</span>`;
+          <span class="meta">${escapeHtml(c.instrument || "")} · ${c.bpm ? c.bpm + " bpm" : ""}${c.positions ? " · exact fingering" : ""}</span>`;
         card.addEventListener("click", () => loadChart(c.id));
         list.appendChild(card);
       }
@@ -1169,6 +1237,16 @@
           if (res && res.ok) { showToast("Imported - analyzing...", "success"); refreshCharts(); }
           else showToast("Import cancelled or failed", "error");
         });
+      });
+    });
+    document.getElementById("rhImportArrangement").addEventListener("click", () => {
+      callNative("rhImport", "arrangement").then((res) => {
+        if (!res) return; // cancelled
+        if (res.error) { showToast(res.error, "error"); return; }
+        const n = (res.charts || []).length;
+        showToast("Imported " + n + (n === 1 ? " arrangement" : " arrangements")
+          + (res.audio ? " with song audio" : " (no song audio found beside it - add a WAV/OGG/MP3 with the same name for play-along)"), "success");
+        refreshCharts();
       });
     });
     document.getElementById("rhImportFolder").addEventListener("click", () => {
@@ -1333,12 +1411,16 @@
         where.textContent = "Next note's place on the neck shows here.";
       } else {
         PLAYFB.pos = (nextUp.note && notePosition(nextUp.note, tuning)) || bestPosition(fretPositions(midi, tuning, 15), PLAYFB.pos);
+        const c = nextUp.note && nextUp.note.length >= 7 ? nextUp.note[6] : -1;
+        const chordName = c >= 0 && RH.chart.chords && RH.chart.chords[c] ? RH.chart.chords[c][1] : "";
         where.textContent = PLAYFB.pos
-          ? midiToName(midi) + " - " + describePosition(PLAYFB.pos, tuning)
+          ? (chordName ? "Chord " + chordName + " - " : "") + midiToName(midi) + " - " + describePosition(PLAYFB.pos, tuning)
+            + (chartHasPositions() ? "" : " (suggested)")
           : midiToName(midi) + " - outside the guitar's range in this tuning";
       }
     }
     el.style.display = RH.settings.view === "lanes" ? "" : "none"; // the neck view already is a fretboard
+    PLAYFB.fretboard.maxFret = Math.max(15, PLAYFB.pos ? PLAYFB.pos.fret + 1 : 0);
     if (RH.settings.view === "lanes")
       PLAYFB.fretboard.render({ target: PLAYFB.midi != null ? PLAYFB.pos : null, live: livePositions(tuning, 15) });
   }

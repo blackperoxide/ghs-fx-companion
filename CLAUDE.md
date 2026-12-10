@@ -1,6 +1,28 @@
 # Handoff: GHS FX Companion
 
-## Newest work: Riff House fretboard + direct MIDI input (branch `ghs-studio-full`, 2026-12-10)
+## Newest work: chart import with exact fingering (branch `ghs-studio-full`, 2026-12-10)
+`Source/ArrangementImport.*` reads Rocksmith-style arrangement XML (the open format EOF and
+DLC Builder write; on macOS DLC Builder saves these XMLs when it opens a custom song). Riff House
+> Songs > "Import chart XML (exact fingering)..." takes one XML or a folder (and its
+`arrangements/` subfolder); song audio beside the XML (same name first, preview clips skipped,
+never searches wider than the song folder) becomes the backing. Never opens .psarc or anything
+encrypted, and .wem audio isn't readable - convert it to OGG/WAV first.
+- Parsing: single-level charts as-is; multi-level (dynamic difficulty) charts take each phrase
+  iteration from that phrase's maxDifficulty level; falls back to transcriptionTrack. Chords use
+  chordNotes, or the chordTemplate shape for "high density" repeats. linkNext notes merge into one
+  held note. ignore="1" skipped. Tuning offsets -> open-string MIDI; bass = 4 strings (E1..G2).
+  ASSUMPTION (unverified against a real capo chart): frets are absolute and an open string under a
+  capo is shown/sounded at the capo fret.
+- Chart notes become [t, dur, midi, string, fret, techniqueFlags, chordIndex] plus chart fields
+  positions/tuning/stringCount/capo/chords/anchors/sections - older charts (3-field notes) still work.
+- Neck view uses it: real string/fret (no "(suggested)"), the chart's anchors as the hand band,
+  chord names, technique marks (H P / b PM harmonic x tr ~ > T PH), section name, 4-string bass,
+  frets up to 24. A chord is judged as one strum (any of its pitches counts; a miss settles it once).
+VERIFIED: 23-check importer test (JUCE core, Linux) on hand-written XML covering all of the above;
+all sources compile; neck view exercised in Chromium with importer-format charts. NOT verified:
+real DLC Builder/EOF exports, real capo charts, macOS.
+
+## Riff House fretboard + direct MIDI input (branch `ghs-studio-full`, 2026-12-10)
 - Note Ninja (Riff House) now shows WHERE to play, not just the note name: a fretboard (SVG,
   tab orientation - high e on top) with the target dot labelled, plus "3rd fret, string 4 (D)".
   Settings (saved in localStorage): tuning (standard / drop D / half-step down), fret range
