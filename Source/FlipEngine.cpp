@@ -1,4 +1,5 @@
 #include "FlipEngine.h"
+#include "ChordDetect.h"
 #include "RiffHouseEngine.h"
 #include <juce_dsp/juce_dsp.h>
 #include <algorithm>
@@ -117,6 +118,7 @@ void Engine::loadFile(const juce::File& file, std::function<void(bool, double)> 
                 const juce::ScopedLock l(metaLock);
                 loadedFileName = file.getFileName();
                 history.clear();
+                lastChords = juce::var(); // belonged to the previous file
             }
 
             currentBase = original;
@@ -524,6 +526,33 @@ void Engine::exportCurrent(std::function<void(juce::File)> onDone)
     });
 }
 
+void Engine::findChords(std::function<void(juce::var)> onDone)
+{
+    pool.addJob([this, onDone]
+    {
+        juce::var result;
+        if (original.getNumSamples() > 0)
+        {
+            // Mix to mono at the file's own rate - no resampling needed for analysis.
+            const int n = original.getNumSamples(), chans = original.getNumChannels();
+            std::vector<float> mono((size_t) n, 0.0f);
+            for (int ch = 0; ch < chans; ++ch)
+            {
+                const float* src = original.getReadPointer(ch);
+                for (int i = 0; i < n; ++i)
+                    mono[(size_t) i] += src[i] / (float) chans;
+            }
+            result = ChordDetect::toVar(ChordDetect::analyse(mono.data(), n, originalSampleRate.load()));
+            const juce::ScopedLock l(metaLock);
+            if (auto* o = result.getDynamicObject())
+                o->setProperty("fileName", loadedFileName);
+            lastChords = result;
+        }
+        if (onDone)
+            juce::MessageManager::callAsync([onDone, result] { onDone(result); });
+    });
+}
+
 juce::var Engine::getLiveState()
 {
     auto* o = new juce::DynamicObject();
@@ -536,6 +565,7 @@ juce::var Engine::getLiveState()
         o->setProperty("filterCutoffHz", filterCutoffHz);
         o->setProperty("trayCount", (int) tray.size());
         o->setProperty("historyCount", (int) history.size());
+        o->setProperty("chords", lastChords);
     }
     o->setProperty("playing", playing.load());
 

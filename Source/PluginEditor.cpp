@@ -1098,6 +1098,14 @@ juce::WebBrowserComponent::Options& GHSFXCompanionEditor::addChordFunctions(juce
         })
         .withNativeFunction("chStopProgression", [&chords = ghsProcessor.getChords()](Args, Done done) { chords.stopProgression(); done({}); })
         .withNativeFunction("chImportLibrary", [this](Args, Done done) { handleChImportLibrary(std::move(done)); })
+        .withNativeFunction("chApplyDetected", [this, &chords = ghsProcessor.getChords()](Args a, Done done)
+        {
+            // Chords found by Flip > Find chords: set the key, map them onto pads.
+            auto result = chords.applyDetectedChords(a.size() > 0 ? a[0] : juce::var());
+            if (auto* o = result.getDynamicObject())
+                o->setProperty("state", handleChGetState());
+            done(result);
+        })
         .withNativeFunction("chClearLibrary", [this, &chords = ghsProcessor.getChords()](Args, Done done) { chords.clearLibrary(); done(handleChGetState()); })
         .withNativeFunction("chRemoveLibraryPad", [this, &chords = ghsProcessor.getChords()](Args a, Done done)
         {
@@ -1288,7 +1296,11 @@ juce::WebBrowserComponent::Options& GHSFXCompanionEditor::addFlipFunctions(juce:
         .withNativeFunction("flLoadFromTray", [this](Args a, Done done) { handleFlLoadFromTray(a, done); })
         .withNativeFunction("flPlay", [this](Args, Done done) { ghsProcessor.getFlip().setPlaying(true); done({}); })
         .withNativeFunction("flStop", [this](Args, Done done) { ghsProcessor.getFlip().setPlaying(false); done({}); })
-        .withNativeFunction("flExport", [this](Args, Done done) { handleFlExport(done); });
+        .withNativeFunction("flExport", [this](Args, Done done) { handleFlExport(done); })
+        .withNativeFunction("flFindChords", [this](Args, Done done)
+        {
+            ghsProcessor.getFlip().findChords([done](juce::var result) { done(result); });
+        });
     return options;
 }
 

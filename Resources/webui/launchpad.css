@@ -183,3 +183,14 @@
 .rm-code-wrap, .rm-urls { display: flex; flex-direction: column; gap: 4px; }
 .rm-code { font-size: 34px; font-weight: 800; letter-spacing: 0.18em; color: var(--accent); font-variant-numeric: tabular-nums; }
 .rm-url { font-size: 15px; font-weight: 700; user-select: text; }
+
+/* Flip > Find chords */
+.fl-chords { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
+.fl-chord-timeline { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; max-height: 168px; overflow-y: auto; }
+.fl-chord-chip { display: inline-flex; flex-direction: column; align-items: center; min-width: 48px; padding: 5px 8px;
+  border-radius: var(--radius-sm); border: 1px solid var(--border); background: transparent; color: inherit;
+  cursor: pointer; font: inherit; line-height: 1.15; }
+.fl-chord-chip b { font-size: 13px; }
+.fl-chord-chip span { font-size: 10px; opacity: 0.6; }
+.fl-chord-chip.on { border-color: var(--accent); background: rgba(94, 200, 184, 0.1); }
+.fl-chord-chip.unsure b { opacity: 0.55; font-style: italic; }

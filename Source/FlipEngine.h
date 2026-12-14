@@ -66,6 +66,12 @@ namespace Flip
 
         void exportCurrent(std::function<void(juce::File)> onDone);
 
+        /** Finds the key and chord changes in the loaded file (the original, not the
+            flipped result) with ChordDetect - local, rule-based. onDone gets
+            ChordDetect::toVar(...) plus "fileName", on the message thread; a void var
+            if nothing is loaded. The last result is also kept for getLiveState(). */
+        void findChords(std::function<void(juce::var)> onDone);
+
         /** Message thread, ~30 Hz. */
         juce::var getLiveState();
 
@@ -95,6 +101,7 @@ namespace Flip
         juce::String filterType { "none" };
         float filterCutoffHz = 2000.0f;
         juce::int64 pressCount = 0;
+        juce::var lastChords; // ChordDetect result for the loaded file, guarded by metaLock
 
         std::vector<juce::AudioBuffer<float>> history; // most recent last, capped at 8
         std::vector<juce::AudioBuffer<float>> tray;     // hearted flips, capped at 8

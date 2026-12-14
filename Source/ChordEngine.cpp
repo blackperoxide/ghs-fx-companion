@@ -1,4 +1,5 @@
 #include "ChordEngine.h"
+#include "ChordDetect.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -576,6 +577,104 @@ namespace Chords
             --libraryCount;
         }
         libraryNames.remove(index);
+    }
+
+    int Engine::addLibraryChord(const ChordNotes& chord, const juce::String& name)
+    {
+        if (chord.count < 2)
+            return -1;
+        ChordNotes c = chord;
+        sortNotes(c);
+        int index = -1;
+        {
+            const juce::SpinLock::ScopedLockType lock(libraryLock);
+            if (libraryCount < maxLibraryPads)
+            {
+                index = libraryCount;
+                library[(size_t) libraryCount++] = c;
+            }
+        }
+        if (index < 0)
+            return -1;
+        libraryNames.add(name.isNotEmpty() ? name : nameForNotes(c));
+        return numBuiltInPads + index;
+    }
+
+    juce::var Engine::applyDetectedChords(const juce::var& detected)
+    {
+        auto settings = getSettings();
+        const auto key = detected.getProperty("key", {});
+        if (key.isObject())
+        {
+            settings.root = juce::jlimit(0, 11, (int) key.getProperty("root", settings.root));
+            settings.scale = (bool) key.getProperty("minor", false) ? 1 : 0; // "Major" / "Minor" in scaleNames()
+            setSettings(settings);
+        }
+
+        // Built-in pads as plain triads, to compare root + quality whatever chord type is picked.
+        auto triad = settings;
+        triad.chordType = Chords::triad;
+        struct PadShape { int rootPc, third; };
+        std::array<PadShape, numBuiltInPads> shapes {};
+        for (int p = 0; p < numBuiltInPads; ++p)
+        {
+            const auto c = buildPadChord(triad, p, padRootNote(triad, p));
+            shapes[(size_t) p] = { c.count > 0 ? c.notes[0] % 12 : -1, c.count > 1 ? c.notes[1] - c.notes[0] : 0 };
+        }
+
+        juce::Array<juce::var> pads;
+        int added = 0, skipped = 0;
+        if (const auto* chords = detected.getProperty("chords", {}).getArray())
+        {
+            for (const auto& ch : *chords)
+            {
+                if (pads.size() >= maxProgressionLength)
+                    break;
+                const int root = (((int) ch.getProperty("root", 0)) % 12 + 12) % 12;
+                const int quality = juce::jlimit(0, (int) ChordDetect::numQualities - 1, (int) ch.getProperty("quality", 0));
+
+                int pad = -1;
+                if (quality != ChordDetect::power)
+                {
+                    const int wantThird = quality == ChordDetect::minor ? 3 : 4;
+                    for (int p = 0; p < numBuiltInPads && pad < 0; ++p)
+                        if (shapes[(size_t) p].rootPc == root && shapes[(size_t) p].third == wantThird)
+                            pad = p;
+                }
+
+                if (pad < 0)
+                {
+                    ChordNotes notes;
+                    for (int n : ChordDetect::chordNotes(root, quality))
+                        if (notes.count < maxChordNotes)
+                            notes.notes[(size_t) notes.count++] = n;
+                    sortNotes(notes);
+
+                    int existing = -1;
+                    {
+                        const juce::SpinLock::ScopedLockType lock(libraryLock);
+                        for (int i = 0; i < libraryCount && existing < 0; ++i)
+                            if (library[(size_t) i].count == notes.count
+                                && std::equal(notes.notes.begin(), notes.notes.begin() + notes.count, library[(size_t) i].notes.begin()))
+                                existing = i;
+                    }
+                    if (existing >= 0)
+                        pad = numBuiltInPads + existing;
+                    else if ((pad = addLibraryChord(notes, ChordDetect::chordName(root, quality))) >= 0)
+                        ++added;
+                }
+
+                if (pad < 0)
+                    ++skipped;
+                pads.add(pad);
+            }
+        }
+
+        auto* o = new juce::DynamicObject();
+        o->setProperty("pads", pads);
+        o->setProperty("added", added);
+        o->setProperty("skipped", skipped);
+        return juce::var(o);
     }
 
     // ------------------------------------------------------------ audio thread

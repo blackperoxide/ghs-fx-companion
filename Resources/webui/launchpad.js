@@ -420,6 +420,12 @@
   }
   CH.refresh = refresh;
 
+  // Flip > Find chords hands its result over here (state already has the new key/pads).
+  CH.useDetected = function (state, pads, name) {
+    if (state) { CH.state = state; render(); }
+    setStrip(pads.filter((p) => p >= 0), name || "From audio");
+  };
+
   CH.init = function (root) {
     CH.root = root;
     build(root);
@@ -787,6 +793,8 @@
 
   const FL = {
     live: null,
+    chords: null,  // last Find chords result for the loaded file
+    chordStart: 0, // first of the (up to 8) chords "Send to Chords" uses
   };
   window.FL = FL;
 
@@ -845,6 +853,18 @@
         </div>
 
         <div class="fl-tray" id="flTray"></div>
+
+        <div class="fl-chords">
+          <div class="fl-row">
+            <button id="flFindChordsBtn" class="btn btn-ghost small" disabled
+              title="Finds the key and chord changes in the loaded file, on this computer">Find chords</button>
+            <span id="flKeyLabel" class="muted small">Load a file, then find its chords.</span>
+            <span class="fl-spacer"></span>
+            <button id="flSendChordsBtn" class="btn btn-ghost small" disabled
+              title="Sets the Chords key and puts these chords on pads and in the progression">Send to Chords</button>
+          </div>
+          <div class="fl-chord-timeline" id="flChordTimeline"></div>
+        </div>
       </section>
 
       <section class="fl-pane" id="flPaneChords"></section>
@@ -867,7 +887,7 @@
   }
 
   function setControlsEnabled(enabled) {
-    ["flPlayBtn", "flPressBtn", "flReverseBtn", "flBackBtn", "flPitch", "flFilterType", "flFilterCutoff", "flHeartBtn", "flExportBtn"]
+    ["flPlayBtn", "flPressBtn", "flReverseBtn", "flBackBtn", "flPitch", "flFilterType", "flFilterCutoff", "flHeartBtn", "flExportBtn", "flFindChordsBtn"]
       .forEach((id) => { document.getElementById(id).disabled = !enabled; });
     Array.from(document.querySelectorAll("#flProfiles button, #flTurnGroup button")).forEach((b) => (b.disabled = !enabled));
   }
@@ -928,7 +948,95 @@
     }
   }
 
+  /* ---------------- Find chords (Source/ChordDetect.*) ---------------- */
+
+  const SEND_COUNT = 8; // the Chords progression strip holds 8
+
+  function sureWord(c) {
+    return c >= 0.6 ? "sure" : c >= 0.3 ? "fairly sure" : "a guess";
+  }
+
+  // Changes from the same chord to the same chord (split by a gap) count once.
+  function chordChanges(segs) {
+    const out = [];
+    segs.forEach((sg, i) => {
+      const prev = out.length ? out[out.length - 1] : null;
+      if (prev && prev.name === sg.name) return;
+      out.push(Object.assign({ segIndex: i }, sg));
+    });
+    return out;
+  }
+
+  function renderChords() {
+    const wrap = document.getElementById("flChordTimeline");
+    const label = document.getElementById("flKeyLabel");
+    const send = document.getElementById("flSendChordsBtn");
+    wrap.innerHTML = "";
+    const res = FL.chords;
+    if (!res || !res.segments) {
+      send.disabled = true;
+      return;
+    }
+    const changes = chordChanges(res.segments);
+    if (changes.length === 0) {
+      label.textContent = "No clear chords found in this file.";
+      send.disabled = true;
+      return;
+    }
+    label.textContent = "Key: " + res.key.name + " (" + sureWord(res.key.confidence) + ") - " +
+      changes.length + " chord changes. Tap where to start.";
+    FL.chordStart = Math.min(FL.chordStart, changes.length - 1);
+    changes.forEach((c, i) => {
+      const chip = document.createElement("button");
+      const picked = i >= FL.chordStart && i < FL.chordStart + SEND_COUNT;
+      chip.className = "fl-chord-chip" + (picked ? " on" : "") + (c.confidence < 0.3 ? " unsure" : "");
+      chip.innerHTML = "<b></b><span></span>";
+      chip.firstChild.textContent = c.name;
+      chip.lastChild.textContent = fmtTime(c.start);
+      chip.title = c.name + " at " + fmtTime(c.start) + " - " + sureWord(c.confidence);
+      chip.addEventListener("click", () => { FL.chordStart = i; renderChords(); });
+      wrap.appendChild(chip);
+    });
+    send.disabled = false;
+    send.textContent = "Send " + Math.min(SEND_COUNT, changes.length - FL.chordStart) + " to Chords";
+  }
+
+  async function findChords() {
+    const btn = document.getElementById("flFindChordsBtn");
+    btn.disabled = true;
+    btn.textContent = "Listening...";
+    try {
+      const res = await callNative("flFindChords");
+      FL.chords = res || null;
+      FL.chordStart = 0;
+      renderChords();
+    } finally {
+      btn.textContent = "Find chords";
+      btn.disabled = !(FL.live && FL.live.loadedFileName);
+    }
+  }
+
+  async function sendChords() {
+    const res = FL.chords;
+    if (!res) return;
+    const picked = chordChanges(res.segments).slice(FL.chordStart, FL.chordStart + SEND_COUNT);
+    const out = await callNative("chApplyDetected", {
+      key: res.key,
+      chords: picked.map((c) => ({ root: c.root, quality: c.quality })),
+    });
+    if (!out) return;
+    const name = (res.fileName || "audio").replace(/\.[^.]+$/, "") + " @ " + fmtTime(picked[0].start);
+    if (window.CH && window.CH.useDetected) window.CH.useDetected(out.state, out.pads || [], name);
+    const chordsTab = document.querySelector('.fl-subnav button[data-pane="chords"]');
+    if (chordsTab) chordsTab.click();
+    if (out.skipped > 0 && window.showToast)
+      window.showToast(out.skipped + " chord(s) didn't fit - the Library pads are full. Clear some and send again.", "error");
+  }
+
   function wireControls() {
+    document.getElementById("flFindChordsBtn").addEventListener("click", findChords);
+    document.getElementById("flSendChordsBtn").addEventListener("click", sendChords);
+
     document.getElementById("flLoadBtn").addEventListener("click", async () => {
       const live = await callNative("flLoadFile");
       if (live) { onLive(live); setControlsEnabled(true); }
@@ -972,6 +1080,16 @@
       b.classList.toggle("on", b.dataset.profile === live.profile)
     );
     document.getElementById("flBackBtn").disabled = !((live.historyCount || 0) > 0) || !live.loadedFileName;
+    const engineChords = live.chords && live.chords.segments ? live.chords : null;
+    if ((engineChords ? engineChords.fileName : null) !== (FL.chords ? FL.chords.fileName : null)) {
+      FL.chords = engineChords; // new file loaded (clears), or the window was reopened (restores)
+      FL.chordStart = 0;
+      renderChords();
+    }
+    if (!FL.chords) {
+      document.getElementById("flKeyLabel").textContent = live.loadedFileName
+        ? "Find the key and chords in this file." : "Load a file, then find its chords.";
+    }
     renderTray();
   }
 

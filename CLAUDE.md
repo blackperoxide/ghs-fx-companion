@@ -1,5 +1,29 @@
 # Handoff: GHS FX Companion
 
+## Flip > Find chords: audio to chords (branch `ghs-studio-full`, 2026-12-14)
+`Source/ChordDetect.*` (new, pure, no ML, nothing uploaded): FFT chromagram (~0.34 s window,
+~90 ms hop, 40 Hz-1.6 kHz folded onto pitch classes, gentle per-frame log compression) scored
+against 36 overtone-aware templates (12 roots x major/minor/power "5") + "no chord", a small
+bass-root nudge, a Viterbi pass with a cost per chord change, short chords merged away, and the
+key from Krumhansl-Kessler + tonic-chord time + first/last chord. Power chords are their own
+quality on purpose (heavy riffs are root+5th; templates expect a low root's 5th harmonic, which is
+a faint major 3rd). Flip > "Find chords" runs it on the loaded ORIGINAL file (job pool), shows
+key + a chord timeline (tap a chip = start point), "Send N to Chords" -> `chApplyDetected` ->
+`Chords::Engine::applyDetectedChords`: sets key (Major/Minor scale only), maps each chord to a
+built-in pad with the same root + 3rd, else adds/reuses a Library pad voiced as found (power
+chords stay root/5th/octave), fills the progression strip (max 8), switches to the Chords pane.
+Library full -> those chords are skipped and a toast says so. Last result is kept in Flip's live
+state (`chords`) so the timeline survives reopening the window; loading a new file clears it.
+VERIFIED here (Linux, JUCE 8.0.4 core/audio_basics/audio_formats/dsp): synthetic progressions
+(C pop, A minor, low Bb power riff with silent lead-in) all correct chords, changes within 0.3 s,
+right keys; on the real "Move This Mountain" instrumental (2:46) it took ~0.55 s and its chord
+roots matched the kit's bass MIDI 82% of the time where bass plays (most misses Bbm vs Db).
+Pad mapping test (key set, in-key pads, Library add/reuse, full-library skip) passes. Tuned
+defaults: bassWeight 0.08, changePenalty 0.12 (higher values tested worse on that song).
+NOT verified: the UI in a real plugin window; chord-rich jazz/7th-heavy material (no 7th
+templates yet - those come out as the nearest triad). Next Chordio-style pieces Shawn picked
+from: lock + re-roll chords, pedal (held bass) mode, formula (custom chord shape) mode.
+
 ## Newest work: phone remote + host latency (branch `ghs-studio-full`, 2026-12-10)
 - Phone remote (`Source/RemoteServer.*`, `Resources/webui/remote.html`): a small HTTP server
   (juce::StreamingSocket, ports 8780-8789, all interfaces) serving one self-contained phone page.

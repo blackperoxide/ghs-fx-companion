@@ -108,6 +108,19 @@ namespace Chords
         void clearLibrary();
         void removeLibraryPad(int libraryIndex);
 
+        /** Adds one chord as a Library pad (played exactly as given). Returns its pad
+            index, or -1 if the library is full or the chord has under 2 notes. */
+        int addLibraryChord(const ChordNotes&, const juce::String& name);
+
+        /** Takes chords found in audio (Flip > Find chords):
+            {key:{root,minor}, chords:[{root,quality}...]} with ChordDetect qualities.
+            Sets the key (Major or Minor scale; other settings kept), then gives each chord
+            a pad: a built-in pad in that key with the same root and major/minor quality,
+            else a Library pad voiced as found - power chords stay root + 5th + octave -
+            reusing an identical Library pad when there is one. Returns
+            {pads:[pad index per chord, -1 = no room], added, skipped}. Message thread. */
+        juce::var applyDetectedChords(const juce::var& detected);
+
         /** Writes the progression (one chord per barsPerChord bars, 4/4) to
             ~/Music/GHS/Studio/Chords and reveals it. Returns the file, or {} on failure. */
         juce::File exportMidi(const juce::Array<int>& pads, int barsPerChord, const juce::String& label);

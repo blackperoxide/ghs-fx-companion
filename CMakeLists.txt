@@ -68,6 +68,7 @@ target_sources(GHSFXCompanion PRIVATE
     Source/VoiceEngine.cpp
     Source/FlipEngine.cpp
     Source/ChordEngine.cpp
+    Source/ChordDetect.cpp
     Source/MidiLink.cpp
     Source/RemoteServer.cpp
 )
