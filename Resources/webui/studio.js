@@ -344,12 +344,16 @@
   }
 
   function sunoCard() {
-    const card = h("section", { class: "st-card" }, h("h3", null, "Suno → DAW"));
+    const card = h("section", { class: "st-card" }, h("h3", null, "Audio → DAW"));
     card.append(h("div", { class: "st-row" },
-      h("button", { class: "btn btn-primary small", onclick: () => runAction("open-suno") }, "Open Suno"),
+      h("button", { class: "btn btn-primary small", onclick: async () => {
+        const result = await native("stOpenUrl", "http://127.0.0.1:8017/");
+        if (!result || !result.ok) toast("Start Open Studio.command and visit http://127.0.0.1:8017/", "error");
+      } }, "Open ACE Studio"),
+      h("button", { class: "btn btn-ghost small", onclick: () => runAction("open-suno") }, "Open Suno"),
       h("button", { class: "btn btn-ghost small", onclick: () => native("stReveal", ST.dropPath) }, "Open Drop folder"),
       h("button", { class: "btn btn-ghost small", onclick: () => checkDrop(false) }, "Check now")));
-    card.append(h("div", { class: "st-hint" }, "Export a Multitrack zip from Suno Studio into the Drop folder. It is unzipped, turned into a song, and the original is kept in Drop/Done. Watching while this tab is open."));
+    card.append(h("div", { class: "st-hint" }, "Start Open Studio.command once, then choose Send to GHS on a finished ACE take. Drop also accepts Suno multitrack ZIPs. A single WAV starts a reference song."));
     if (ST.dropPath) card.append(h("code", { class: "st-path" }, ST.dropPath));
     ST.waiting.forEach((w) => {
       card.append(h("div", { class: "st-wait" }, typeof w === "string" ? w + " - waiting for the download to finish." : w.file + " - " + w.problem));
@@ -376,7 +380,7 @@
     root.replaceChildren(
       h("div", { class: "st-head" },
         h("div", null, h("div", { class: "st-kicker" }, "Studio"), h("h1", { class: "st-title" }, "Pick up where you left off"),
-          h("div", { class: "st-sub" }, "Open a template, bring Suno in, and take one step at a time."))),
+          h("div", { class: "st-sub" }, "Open a template, import a recording, and take one step at a time."))),
       nextStepCard(),
       h("div", { class: "st-grid" }, templatesCard(), songsCard(), sunoCard()));
     const nameInput = document.getElementById("stProjectName");
