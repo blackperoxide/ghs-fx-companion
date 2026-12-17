@@ -22,6 +22,8 @@ juce_add_plugin(GHSFXCompanion
     BUNDLE_ID "com.grandhealingstudio.ghsfxcompanion"
     PLUGIN_MANUFACTURER_CODE Ghst
     PLUGIN_CODE Ghs1
+    MICROPHONE_PERMISSION_ENABLED TRUE
+    MICROPHONE_PERMISSION_TEXT "Riff House uses your guitar or interface input for tuning, practice and effects."
     FORMATS VST3 AU Standalone
     # Hand-painted artwork, cropped/squared from a photo - drives the
     # Standalone app's macOS .icns (and the AU/VST3 bundle icon) at build time.
