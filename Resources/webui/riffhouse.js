@@ -293,6 +293,20 @@
       </section>
 
       <section class="rh-pane" id="rhPaneTuner">
+        <div class="rh-controls">
+          <strong>Rocksmith 2014</strong>
+          <select class="select" id="rhEdition" aria-label="Rocksmith edition">
+            <option value="steam">Steam</option>
+            <option value="mac">RS Re-ARMed · Mac</option>
+            <option value="learn">RS Re-ARMed · Learn &amp; Play</option>
+          </select>
+          <button id="rhLaunchRS" class="btn btn-ghost small">Launch game</button>
+          <button id="rhCheckRig" class="btn btn-ghost small">Check input</button>
+          <span id="rhRigFormat"></span>
+          <span id="rhRigLevel"></span>
+        </div>
+        <div id="rhRigAdvice"></div>
+        <div id="rhRigResult" role="status"></div>
         <div class="rh-tuner">
           <div id="rhTunerNote" class="rh-tuner-note">--</div>
           <div id="rhTunerHz" class="rh-tuner-hz">-- Hz</div>
@@ -397,7 +411,46 @@
     held.innerHTML = (live.held || []).map((m) => `<span>${midiToName(m)}</span>`).join(" ");
   }
 
+  function rigLevel(live) {
+    if (!(live.rms > 0.0001)) return "Play a string · check your input if silent";
+    const db = Math.round(20 * Math.log10(live.rms));
+    return db + " dBFS RMS · " + (live.hz > 0 && live.clarity > 0.55 ? "pitch detected" : "play one clear note");
+  }
+
+  function initRocksmith() {
+    const el = id => document.getElementById(id);
+    const monitor = el("rhMonitorExt");
+    const advice = () => {
+      el("rhRigAdvice").textContent = monitor.checked
+        ? "GHS guitar output muted. Monitor through the game or Console. Backing stays audible."
+        : "GHS guitar output on. Turn down the in-game guitar to avoid doubling. Select the same dry cable or interface in both apps.";
+    };
+    let revision = 0;
+    monitor.addEventListener("change", () => { revision++; advice(); });
+    async function check() {
+      const token = ++revision;
+      try {
+        const info = await callNative("rhRigInfo");
+        if (token !== revision || !info) return;
+        monitor.checked = info.external;
+        advice();
+        el("rhRigFormat").textContent = info.rate && info.frames
+          ? info.rate + " Hz · " + info.frames + " frames · " + (1000 * info.frames / info.rate).toFixed(2) + " ms per block"
+          : "Start audio in GHS or your DAW.";
+      } catch { el("rhRigFormat").textContent = "Input status unavailable"; }
+    }
+    el("rhCheckRig").onclick = check;
+    el("rhLaunchRS").onclick = async () => {
+      try {
+        el("rhRigResult").textContent = await callNative("rhLaunchRocksmith", el("rhEdition").value);
+      } catch { el("rhRigResult").textContent = "Launch unavailable. Open the game manually."; }
+    };
+    advice();
+    check();
+  }
+
   function renderTuner(live) {
+    document.getElementById("rhRigLevel").textContent = rigLevel(live);
     const noteEl = document.getElementById("rhTunerNote");
     const hzEl = document.getElementById("rhTunerHz");
     const needle = document.getElementById("rhTunerNeedle");
@@ -1487,6 +1540,7 @@
     initSubnav();
     initPlayControls();
     initSongsControls();
+    initRocksmith();
     initArcade();
     initCapture();
     document.getElementById("rhMidiSetup").addEventListener("click", () => {
