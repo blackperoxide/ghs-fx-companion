@@ -12,6 +12,7 @@ API = 8001
 LIMIT = 256 * 1024**2
 TOKEN = secrets.token_hex(24)
 lock = threading.Lock()
+analyzing = threading.Lock()
 active = False
 
 def save(path, data):
@@ -212,6 +213,41 @@ class Handler(BaseHTTPRequestHandler):
                 if not data:break
                 self.wfile.write(data)
 
+    def compare_audio(self,d,remaining):
+        import match
+        n = d.get('bytes')
+        if type(n)!=int or not 0<n<=LIMIT or not 0<remaining-n<=LIMIT:
+            raise ValueError("Select two WAV files up to 256 MiB each.")
+        if not analyzing.acquire(False):return self.reply({"error":"Another comparison is running."},409)
+        try:
+            self.connection.settimeout(60)
+            with tempfile.TemporaryDirectory() as tmp:
+                paths = [Path(tmp)/name for name in ('mix.wav','ref.wav')]
+                durations = []
+                for path,count in zip(paths,(n,remaining-n)):
+                    with path.open('wb+') as f:
+                        while count:
+                            chunk=self.rfile.read(min(262144,count))
+                            if not chunk: raise ValueError("Incomplete WAV upload.")
+                            f.write(chunk)
+                            count-=len(chunk)
+                        f.seek(0)
+                        durations.append(check_wave(f,path.stat().st_size))
+                report=match.compare(*(match.measure(p,t) for p,t in zip(paths,durations)),match.inventory())
+                if d.get("publish") is True:
+                    folder=BASE/"Flowave"/secrets.token_hex(8)
+                    folder.mkdir(parents=True,exist_ok=False)
+                    try:
+                        shutil.copyfile(paths[0],folder/"Mix.wav")
+                        report.update(id=folder.name,source_path=str(folder/"Mix.wav"),
+                            recipe_path=str(folder/"Chain.json"))
+                        save(folder/"Chain.json",report)
+                    except Exception:
+                        shutil.rmtree(folder,ignore_errors=True)
+                        raise
+                self.reply(report)
+        finally: analyzing.release()
+
     def handle_call(self,post):
         global active
         host=f"127.0.0.1:{PORT}"
@@ -232,10 +268,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(result)
             return self.reply({},404)
         size=int(self.headers.get("Content-Length","0"))
-        if size<1 or size>LIMIT+65536:return self.reply({"error":"Request too large or empty."},413)
+        if size<1 or size>(2 if self.path=="/compare" else 1)*LIMIT+65536:return self.reply({"error":"Request too large or empty."},413)
         header=self.rfile.readline(min(65536,size))
         d=json.loads(header)
         if not isinstance(d,dict):raise ValueError("Invalid request")
+        if self.path=="/compare":return self.compare_audio(d,size-len(header))
         with lock:
             if self.path in ("/drop","/resume"):
                 j=next((i for i in jobs() if i["id"]==d["id"]),None)
