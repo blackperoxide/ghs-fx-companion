@@ -31,11 +31,11 @@ def measure(file, duration):
     if not 3 <= duration <= 1200: raise ValueError('Choose a passage between 3 seconds and 20 minutes.')
     labels = ''.join('[b%d]'%i for i in range(7))
     graph = ('[0:a]aresample=48000:osf=fltp,asplit=3[m][b][f];'
-             '[m]ebur128=peak=true:framelog=verbose,anullsink;'
+             '[m]ebur128=peak=true:framelog=verbose;'
              '[b]acrossover=split=60 150 400 2000 5000 10000:order=8th'+labels+';')
     for i in range(8):
         graph += ('[b%d]'%i if i<7 else '[f]')+'astats@r%d=measure_perchannel=none:measure_overall=RMS_level'%i
-        if i<7: graph += ',anullsink;'
+        if i<7: graph += ';'
     proc = subprocess.run([ff,'-nostdin','-hide_banner','-nostats','-xerror','-f','wav','-i',str(file),
         '-filter_complex',graph,'-f','null','-'],stderr=subprocess.PIPE,text=True,timeout=240,
         env=dict(os.environ,LC_ALL='C'))
