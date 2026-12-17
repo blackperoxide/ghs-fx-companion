@@ -734,6 +734,42 @@ juce::WebBrowserComponent::Options& GHSFXCompanionEditor::addRiffHouseFunctions(
     auto arg = [](Args a, int i, juce::var fallback) { return i < a.size() ? a[i] : fallback; };
 
     options = options
+        .withNativeFunction("rhRigInfo", [this, &rh](Args, Done done)
+        {
+            auto* info = new juce::DynamicObject();
+            info->setProperty("rate", ghsProcessor.getSampleRate());
+            info->setProperty("frames", ghsProcessor.getBlockSize());
+            info->setProperty("external", rh.isMonitoringExternally());
+            done(juce::var(info));
+        })
+        .withNativeFunction("rhLaunchRocksmith", [](Args args, Done done)
+        {
+            // Never accept a URL, path or command from the web view.
+            const auto choice = args.isEmpty() ? juce::String() : args[0].toString();
+            if (choice == "steam")
+            {
+                done(juce::URL("steam://run/221680").launchInDefaultBrowser()
+                     ? "Sent launch request to Steam." : "Could not open Steam.");
+                return;
+            }
+           #if JUCE_MAC
+            if (choice == "mac" || choice == "learn")
+            {
+                const auto name = choice == "mac" ? "RS Re-ARMed.app" : "RS Re-ARMed Learn & Play.app";
+                const auto home = juce::File::getSpecialLocation(juce::File::userHomeDirectory);
+                for (const auto& folder : { home.getChildFile("Applications"), juce::File("/Applications") })
+                {
+                    const auto app = folder.getChildFile(name);
+                    if (! app.getChildFile("Contents/Info.plist").existsAsFile()) continue;
+                    done(app.startAsProcess() ? "Requested app launch." : "Launch failed. Try opening the app in Finder.");
+                    return;
+                }
+                done("App not found in Applications. Build your edition first or open it manually.");
+                return;
+            }
+           #endif
+            done("Unavailable on this platform.");
+        })
         .withNativeFunction("rhSaveThat", [&rh, arg](Args a, Done done) { done(rh.saveThat((double) arg(a, 0, 60.0), (double) arg(a, 1, 90.0))); })
         .withNativeFunction("rhCaptureWave", [&rh, arg](Args a, Done done) { done(rh.getCaptureWave((int) arg(a, 0, 800))); })
         .withNativeFunction("rhExportLoop", [&rh, arg](Args a, Done done) { done(rh.exportLoop(arg(a, 0, 0.0), arg(a, 1, 0.0), arg(a, 2, 90.0))); })
