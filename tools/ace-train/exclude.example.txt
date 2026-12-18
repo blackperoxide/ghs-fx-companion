@@ -1,0 +1,4 @@
+# One regular expression per line; matching file names are never picked.
+# Other artists' instrumentals, messages from other people, sample-pack demos:
+some artist - .* instrumental
+^steph -
