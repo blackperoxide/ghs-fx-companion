@@ -1,5 +1,25 @@
 # Handoff: GHS FX Companion
 
+## Newest work: ACE-Step style add-on (branch `feature/ace-style-addon`, off `feature/ace-producer-desk`, 2026-12-17)
+Goal in Shawn's words: make ACE-Step his "private Suno" that has studied *him*. Two parts:
+- `tools/ace-studio`: Style add-on picker (LoRA dirs with adapter_config.json or LoKr dirs with
+  lokr_weights.safetensors under ~/Music/GHS/Studio/Style Add-ons, 4 levels, symlinks followed).
+  ACE-Step's adapter is server-wide (`/v1/lora/load|scale|toggle|unload|status`, nothing per
+  task), so `apply_addon` sets it right before each take: init the model if needed, reuse the
+  loaded path, unload+load on change, toggle off for base-model takes. Recipe records name +
+  strength. "My sound" prompt preset. 5 mock-API tests + UI harness.
+- `tools/ace-train`: the training pipeline actually run by hand on his library that night (274
+  clips: 16 own finished songs, 153 memos, 60 amp takes, 40 vocal takes, 5 bass), now as
+  re-runnable scripts with 16 synthetic-audio tests. README has the order and commands.
+Rules that came from Shawn's real library: 20 files carried Suno tags (incl. "finished" songs
+and some .m4a "memos") - never train on them (Suno ToS forbids training other models on its
+outputs; he asked, was told no, agreed to re-record instead). Whisper hallucinates "Thank
+you." over instrumentals - keep the filters. Running Whisper + ACE-Step LM + other apps at once
+with a 97%-full internal drive took the Mac offline - run heavy steps one at a time.
+NOT verified: real ACE-Step lora endpoints (mocked from their source, ACE-Step-1.5 main,
+acestep/api/http/lora_routes.py), mlx-whisper, Side-Step training on MPS/CUDA, train_pod.sh on
+a pod, add-on quality.
+
 ## Newest work: phone remote + host latency (branch `ghs-studio-full`, 2026-12-10)
 - Phone remote (`Source/RemoteServer.*`, `Resources/webui/remote.html`): a small HTTP server
   (juce::StreamingSocket, ports 8780-8789, all interfaces) serving one self-contained phone page.
