@@ -27,7 +27,7 @@ if ! curl -fsS --noproxy '*' --max-time 3 "$api" >/dev/null 2>&1; then
     fi
   fi
 fi
-if curl -fsS --noproxy '*' --max-time 3 "$gui" 2>/dev/null | grep -q 'ACE Studio · GHS'; then
+if curl -fsS --noproxy '*' --max-time 3 "$gui" 2>/dev/null | grep -q 'Producer desk'; then
   open "$gui"
   exit 0
 fi

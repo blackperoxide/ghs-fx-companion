@@ -9,6 +9,7 @@ main{max-width:1130px;margin:auto;padding:26px 4vw 60px}header,.row{display:flex
 button,a,input,textarea,select{font:inherit;border-radius:9px;color:inherit}button,a{display:inline-block;background:#222c32;border:1px solid #37434b;font-size:14px;padding:10px 14px;font-weight:550;text-decoration:none;cursor:pointer}button:hover,a:hover{border-color:var(--a)}button:disabled{opacity:.5;cursor:default}input:not([type=checkbox]),textarea,select{display:block;padding:11px;width:100%;background:#0f1519;border:1px solid #354047;margin-top:6px}textarea{resize:vertical}label{display:block;margin-top:15px;font-size:14px;font-weight:500}input[type=range]{padding:0;accent-color:var(--a)}input[type=checkbox]{accent-color:var(--a)}.row>*{flex:1;min-width:0}.row>button{flex:auto}.modes{display:flex;background:#0d1216;padding:4px;border-radius:12px}.modes button{flex:1;border:0;background:none;color:var(--dim)}button[aria-pressed=true]{background:#293d3c;color:var(--a)}
 #choose{border:1px dashed #56837c;background:#172726;text-align:center;padding:18px 10px;border-radius:11px;color:var(--a);cursor:pointer;overflow-wrap:anywhere}#choose:hover{background:#203533}#file{font-size:12px}#choose input{border:none;background:none;margin:auto;width:auto;max-width:100%}#status{color:#ffca8c}#status.ok,output{color:var(--a)}audio{width:100%;height:40px;margin:12px 0}summary{cursor:pointer;margin:16px 0 6px}#go{width:100%;background:var(--a);color:#10251f;font-size:16px;padding:13px;margin-top:17px}article{border-top:1px solid var(--line);padding:17px 0;overflow-wrap:anywhere}article p{font-size:14px;margin:6px 0}#list{max-height:700px;overflow:auto}.quiet{background:none;border:0;padding:4px;color:var(--a)}#notice{color:#ffcb92;margin:10px 0;overflow-wrap:anywhere}canvas{width:100%;height:74px;display:block;margin:16px 0}#empty{padding:26px 0 12px}details+small{display:block}footer{margin-top:20px;color:var(--dim);font-size:12px} [hidden]{display:none!important}
 @media(max-width:760px){.grid{grid-template-columns:1fr}section{padding:16px}.brand{font-size:12px}input,textarea{font-size:16px}}
+.stack{display:grid;gap:18px;min-width:0}.stack section{min-width:0}.stack .row{align-items:end}.stack .row>label{min-width:120px}.stack .row>button{flex:1 1 auto}.stack button{padding:9px 11px}.stack p{font-size:14px}.stack details{border-top:1px solid var(--line);margin-top:14px}.stack summary{font-size:15px;color:#d7e4e3}.actions{margin:14px 0 7px}.accent{background:var(--a);color:#12241e}.stack button:hover{outline:1px solid var(--a)}#feedback{margin:10px 0 0;color:#ffcb92;overflow-wrap:anywhere}#balance,.meter{color:var(--a);font-size:13px;font-variant-numeric:tabular-nums}.stack label+button{margin-top:10px}#producer{background:linear-gradient(145deg,#1a282a,#161c21 52%)}#producer textarea{font-size:14px}#sourceMeter{margin:8px 0}.stack select{font-size:14px;text-overflow:ellipsis}button:focus-visible{outline:2px solid var(--a)}
 #match{margin-top:22px}#match audio{width:100%;margin:12px 0}
 .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
 #match table{width:100%;font-variant-numeric:tabular-nums;border-collapse:collapse}
@@ -22,7 +23,7 @@ button,a,input,textarea,select{font:inherit;border-radius:9px;color:inherit}butt
 </style>
 <main>
 <header><div class="brand"><b>GHS</b> Grand Healing Studios</div><button id="status">Checking server…</button></header>
-<h1>ACE Studio</h1><p>Shape a new take from a recording or start with a description.</p>
+<h1>ACE Studio</h1><p>Plan the performance, render locally and compare takes.</p>
 <div id="preview" hidden>Offline preview · Open Studio.command on your Mac to generate audio.</div>
 <div class="grid">
 <section>
@@ -33,7 +34,7 @@ button,a,input,textarea,select{font:inherit;border-radius:9px;color:inherit}butt
 <label id="choose"><span id="filename">Drop a WAV here or choose a file</span><input id="file" type="file" accept=".wav,audio/wav"></label>
 <small>10 seconds to 10 minutes · Mono or stereo · Up to 256 MiB</small>
 <audio id="player" controls hidden></audio>
-<label>Source influence <output id="amount">84%</output><input id="strength" type="range" min="0" max="100" value="84"></label>
+<div id="sourceMeter" class="meter" role="status"></div><label>Source influence <output id="amount">84%</output><input id="strength" type="range" min="0" max="100" value="84"></label>
 </div>
 <div id="timing" class="row" hidden>
 <label>Seconds<input id="seconds" type="number" min="10" max="600" value="60"></label>
@@ -47,12 +48,53 @@ button,a,input,textarea,select{font:inherit;border-radius:9px;color:inherit}butt
 <div id="notice" role="status"></div><small>One WAV per render. First use may take several minutes while the model loads.</small>
 </form>
 </section>
+<div class="stack"><section id="producer">
+<div class="row"><h2>Producer desk</h2><span class="eyebrow">Local first</span></div>
+<p>Start with a sound. Change one thing between takes.</p>
+<div class="row">
+<label>Keep intact<select id="priority"><option value="90">Riff and timing</option><option value="76">Groove and feel</option><option value="52">Just the mood</option></select></label>
+<label>Next take<select id="focus"><option>Separate guitar and bass</option><option>Loosen the drums</option><option>Lift the chorus</option><option>Reduce harshness</option><option>Follow my notes only</option></select></label>
+</div>
+<label>What should change?<textarea id="notes" maxlength="650" rows="2" placeholder="Keep the pickup. Let the snare breathe before the band comes back."></textarea></label>
+<div class="row actions"><button id="draft" class="accent">Draft locally</button><button id="saveBrief">Save choices</button><button id="restoreBrief">Recall</button></div>
+<small>One saved setup in this browser. No audio or lyrics saved here.</small>
+<div id="proposal" hidden>
+<label>Proposed sound direction<textarea id="candidate" rows="5" maxlength="3000"></textarea></label>
+<label id="applyStrength"><input type="checkbox" id="useStrength"> Also set influence to <span id="suggest"></span></label>
+<button class="accent" id="apply">Use this direction</button>
+</div>
+<details id="advisor"><summary>Review with Claude or Magica</summary>
+<p>Only share text you have reviewed. No WAV or lyrics field is attached.</p>
+<label>Advisor<select id="provider"><option>Claude</option><option>Magica</option></select></label>
+<label><input type="checkbox" disabled id="includeMatch"> Include reference match measurements</label><button id="prepare">Prepare brief</button>
+<label>Review before sharing<textarea id="brief" rows="5" maxlength="5000"></textarea></label>
+<div class="row actions"><button id="copy">Copy for Claude</button><button id="ask" hidden>Ask Claude Code once</button></div>
+<small id="cli">Paste the answer below. Claude Code is optional.</small>
+<label>Advisor reply or your own revision<textarea id="answer" rows="3" maxlength="3000"></textarea></label>
+<button id="review">Review as proposal</button>
+</details>
+<details id="research"><summary>Perplexity Computer · <span id="creditLabel">Manual only</span></summary>
+<p>Local ledger only. No API calls or purchases. Perplexity sets actual charges. Include usage from outside Studio when reconciling.</p>
+<div id="balance" aria-live="polite"></div>
+<div class="row"><label>Total allowance<input id="cap" type="number" min="0" step="0.001" value="0"></label><button id="limit">Set allowance</button></div>
+<div id="newTicket">
+<label>One research question<textarea id="question" rows="2" maxlength="800" placeholder="Which SSL compressor settings preserve a sharp snare transient? Cite the manual."></textarea></label>
+<div class="row"><label>Credits to reserve<input id="reserve" type="number" min="0" step="0.001"></label><button id="book" disabled>Reserve &amp; prepare</button></div>
+</div>
+<div id="ticket" hidden>
+<label id="ticketText">Copy manually to Perplexity<textarea id="researchText" rows="4" readonly></textarea></label>
+<label>Actual credits used (0 if cancelled)<input id="actual" min="0" step="0.001" type="number"></label><button id="settle">Close reservation</button>
+</div>
+<small>Closing records your entry. A negative balance blocks further reservations. Question text is not stored in the ledger.</small>
+</details>
+<p id="feedback" role="status"></p>
+</section>
 <section><div class="row"><h2>Takes</h2><span class="eyebrow" style="text-align:right">Local library</span></div>
 <div id="empty"><canvas width="700" height="145" id="wave" aria-hidden="true"></canvas><h3>Your first take will appear here</h3><p>Play the result, compare it with the source, then send the take you want to GHS Studio.</p></div>
 <div id="list"></div>
 <details><summary>How the GHS connection works</summary><p>Send to GHS copies the WAV into Studio/Drop. Open the Studio tab in FX Companion and choose Check now. A single WAV imports as a reference song. Stems and MIDI are separate.</p></details>
 </section>
-</div><section id="match">
+</div></div><section id="match">
 <div class="row"><h2>Reference match</h2><span class="eyebrow">Local · full WAV</span></div>
 <p>Use comparable sections of the same kind of material. A stem and a mastered song need different treatment.</p>
 <div class="pair">
@@ -90,19 +132,20 @@ function selectMode(next){
 $("cover").onclick=()=>selectMode("cover");$("text").onclick=()=>selectMode("text2music");
 $("instrumental").onchange=()=>{$("words").hidden=$("instrumental").checked};
 $("strength").oninput=()=>{$("amount").textContent=$("strength").value+"%"};
-$("heavy").onclick=()=>$("prompt").value="Melodic post-hardcore and nu metal. Wide low-tuned guitars, dissonant ringing chords, pick bass locked to a syncopated kick, ghost notes and a huge room snare. Leave space before the band re-entry. Lift the chorus with upper octaves and end in a half-time breakdown.";
+$("heavy").onclick=()=>$("prompt").value="Melodic post-hardcore and nu metal. Wide Drop D guitars, dissonant ringing chords, pick bass locked to a syncopated kick, ghost notes and a huge room snare. Leave space before the band re-entry. Lift the chorus with upper octaves and end in a half-time breakdown.";
 $("soul").onclick=()=>$("prompt").value="Neo-soul and trip hop, Rhodes chords, fluid electric bass, laid-back rimshots and a filtered breakbeat. Open up the bridge with a clean guitar countermelody.";
 $("ambient").onclick=()=>$("prompt").value="Fingerpicked acoustic guitar, low cello, slow swells and gentle room ambience. Let each phrase decay before the next entrance.";
 function say(s){$("notice").textContent=s}
 function choose(f){
  const a=$("player");a.pause();if(a.src)URL.revokeObjectURL(a.src);
+ if(typeof window!=="undefined" && window.measureSource)window.measureSource(null);
  a.removeAttribute("src");a.hidden=true;source=null;say("");
  $("filename").textContent="Drop a WAV here or choose a file";
  if(!f)return;
  if(!/\.wav$/i.test(f.name)||f.size>256*1024**2){say("Choose a WAV up to 256 MiB.");return}
  source=f;$("filename").textContent=f.name;
  if(!$("title").value)$("title").value=f.name.slice(0,-4).slice(0,72);
- a.src=URL.createObjectURL(f);a.hidden=false;
+ a.src=URL.createObjectURL(f);a.hidden=false;if(typeof window!=="undefined" && window.measureSource)window.measureSource(f);
 }
 $("file").onchange=e=>choose(e.target.files[0]);
 $("choose").ondragover=e=>e.preventDefault();
@@ -131,6 +174,7 @@ function render(j){
  }
  if(j.stage==="ready"){
   const a=el("audio","");a.controls=true;a.preload="none";a.src="/"+j.id+".wav";box.append(a);
+  if(typeof window!=="undefined" && window.compareTake)window.compareTake(box,row,a,j);
   const link=el("a","Save WAV");link.href=a.src;link.download=j.id+".wav";row.append(link);
   const use=el("button","Compare take");
   use.onclick=async()=>{try{
@@ -165,6 +209,7 @@ const players=[$("aPlayer"),$("bPlayer")], clips=[null,null];
 let current=0, downloadUrl, revision=0, running=false;
 function selectClip(i,f){
  revision++;
+ window.ghsMatch=null; $("includeMatch").checked=false;$("includeMatch").disabled=true;
  const a=players[i];a.pause();
  if(a.src.startsWith("blob:"))URL.revokeObjectURL(a.src);
  clips[i]=f;
@@ -184,6 +229,8 @@ $("swap").onclick=async()=>{
  try{await b.play()}catch{$("progress").textContent="Press play on the other file."}
 };
 function showReport(r){
+ window.ghsMatch="Reference minus mix in like passages. Loudness "+r.level_delta+" LU. Relative band differences in dB "+r.labels.map((n,i)=>n+" "+r.delta[i]).join(", ")+". Mix and reference peak-to-loudness ratios "+r.source.PLR+" / "+r.reference.PLR+" dB. Avoid chasing loudness. Suggest one musical change.";
+ $("includeMatch").disabled=false;
  const box=$("measurements");box.replaceChildren();
  const table=el("table","");
  function line(...v){const tr=table.insertRow();for(const x of v)tr.insertCell().textContent=x}
@@ -233,4 +280,4 @@ async function compareAudio(publish){
 $("copyPlan").onclick=async()=>{try{await navigator.clipboard.writeText($("instruction").value);$("progress").textContent="Copied for Flowave."}catch{$("instruction").select()}};
 $("analyze").onclick=()=>compareAudio(false);
 $("handoff").onclick=()=>compareAudio(true);
-</script></html>
+</script><script src="producer.js"></script></html>

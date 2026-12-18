@@ -1,59 +1,79 @@
-GHS  /  ACE Studio                                  Mac • Local edition 1.0
+GHS ACE Studio 2   /   Producer desk for Mac
 
 START
-1. Connect your AI drive. If the API is offline, the launcher looks for
-   Start ACE-Step API.command inside AI on a mounted drive. Verify the path
-   and press Return to open your trusted script, or type skip. No install is
-   performed. If your launch script has another name, run it manually first.
-2. Unzip the kit. Open “Open Studio.command” and leave its window open.
-   Requires Python 3.9+ with no additional packages. If Finder will not open
-   the launcher, use a fresh Terminal window, type python3 followed by a space,
-   drag studio.py into that window and press Return. Paths with spaces work.
-3. The local interface opens at http://127.0.0.1:8017/ in your Mac browser.
-   Studio.html opened directly is a preview. The server provides live controls.
-   Your iPhone has a different localhost. No LAN access is required or enabled.
-4. Pick a WAV, audition it, set direction, select instrumental or enter lyrics.
-   Choose Generate. Use 8 steps with Turbo. For slower models choose the step
-   count recommended for the checkpoint. Batch size is one. The first model
-   load may take several minutes. The online indicator checks /health only.
-5. Play or download your result. Send to GHS copies a finished WAV into
-   ~/Music/GHS/Studio/Drop. Open Studio in GHS FX Companion and click Check now
-   after 4 seconds. It becomes a new reference song, not a multitrack session.
-   The retained WAV and JSON recipe are in ~/Music/GHS/Studio/ACE Renders.
-   Recipes store prompts and lyrics locally. Protect private client material.
-6. Stop the interface with Control-C after rendering. This does not stop
-   ACE-Step. Restart the interface and choose Resume check for a paused task.
-   If submission timed out before returning a task ID, inspect the ACE-Step
-   queue first to avoid spending compute on another take.
+Extract to a new folder. Leave your existing GHS, Relay and ACE-Step folders
+intact. If the v1 interface is open, wait for any render to finish and stop
+only the interface with Control-C. Keep your local ACE-Step API on 127.0.0.1:8001.
+Run Open Studio.command for local mode. No additional Python packages required
+with Python 3.9+. Alternatively run python3 studio.py in the extracted folder.
+The browser opens at http://127.0.0.1:8017/ on the same Mac. Keep its Terminal
+window open. If prompted for your server launcher, only choose a trusted script.
+Skip that step if you just want to plan. Never disable macOS security to run it.
+When an API key is required set ACESTEP_API_KEY in the launching Terminal only.
 
-MOVE THIS MOUNTAIN
-Unzip MTM-ACE.zip separately. Select its Instrumental.wav (166.8 seconds).
-Use Heavy riff, 84% influence and Instrumental. For a vocal guide choose
-Full.wav, uncheck Instrumental and add your own lyrics. Existing takes are
-never overwritten. Source influence does not guarantee exact alignment.
-MTM-Rebuild.wav is the already layered demo. Avoid double layering by
-starting with the original instrumental. A ZIP is not an audio input.
+PRODUCE ONE CONTROLLED COMPARISON
+1. Choose a clean instrumental WAV (10–600 seconds, up to 256 MiB). Audition
+   it and check the peak and RMS. Use New song for text-only generation.
+2. Pick an existing sound direction or edit it. Select the performance to
+   preserve, a production change and a note. Draft locally, review and apply.
+   Suggested influence values are starting points, never a guarantee of timing.
+3. For a first comparison use a fixed seed (e.g. 4127) and one consistent
+   model. The default is 8 steps for Turbo. Generate one take. The first model
+   load may take several minutes. The API indicator checks service health only.
+4. Check levels compares the take to the currently selected WAV. Sample peak
+   and RMS are measurements, not true peak, LUFS or musical quality. Inspect
+   flags by ear. Reuse settings and change one variable. A random seed cannot
+   be recovered from a recipe without a stored seed. Re-select the right WAV.
+5. Save WAV or send the selected take to GHS. Check Studio/Drop in FX Companion
+   after four seconds. This copies a stereo or mono reference, not separate
+   tracks. Existing WAVs and JSON recipes remain in ~/Music/GHS/Studio/ACE Renders.
+   Resume check uses the existing task. For uncertain submissions check the
+   server queue before retrying. Control-C stops the interface only.
+6. Save choices is optional. It stores one direction, notes, priority, focus,
+   influence, steps and seed in this browser profile. It excludes file contents
+   and the lyrics field. Clear site data to remove saved choices.
 
-OPTIONAL NATIVE BUTTON
-If already on the GitHub feature branch, skip the helper and just rebuild.
-The Drop workflow works without a rebuild. For the button, run the included
-add_to_ghs.py with the path to a clean ghs-studio-full checkout as its only
-argument. It checks the patch first, creates a local feature branch and copies
-the interface into tools/ace-studio. It never commits or pushes. Rebuild the
-JUCE app using the repo instructions. The new button opens the local UI in
-your browser. Start the launcher first. Run integration from the downloaded
-kit only. The patch and helper are not needed after integration.
+ADVISORS
+Default mode uses local templates and measurements. Prepare brief generates
+editable text. Review for sensitive details, then copy it to Claude or Magica.
+Paste the answer and review the proposal. No provider service is required.
+For optional one-turn Claude Code use Enable Claude.command instead of the
+normal launcher. Requires a compatible signed-in Claude Code CLI. Confirm its
+path, then approve each request in the browser. Claude can incur usage charges.
+The app passes the visible brief on stdin, no audio file, API key variables,
+or lyrics field. Restricted mode, no built-in tools or MCP, temporary working
+directory, no session persistence, one turn and no automatic retries. Your
+Claude account, device policy and provider data handling still apply. Neither
+the CLI nor the web UI is a sandbox for untrusted local applications. Stop
+the interface and relaunch normally to disable. Manual review remains available
+if the CLI, its flags or authentication are unavailable.
 
-REVIEW
-The source patch adds a fixed loopback URL exception and checks audio copy
-and song persistence before moving imports to Done. It does not verify all
-individual files in multitrack ZIPs or address simultaneous app instances.
-Use a test folder or backup when validating native import. Test a read-only
-destination, a failed save and normal WAV and ZIP import before merging.
-A failed move into Done can still cause a repeat import. Use one Studio window.
+PERPLEXITY COMPUTER
+Studio has no Perplexity network client. It cannot bill your account. The ledger
+starts locked at 0 and tracks manually entered credits, not money. Set a total
+allowance, reserve an estimate, then manually send the prepared text only if
+you accept the provider's terms. Use actual usage from Perplexity to settle,
+or 0 for a cancellation. A reservation cannot enforce a provider-side limit.
+One outstanding reservation across tabs. The cap is cumulative, with no
+automatic reset. Increase it by the new allowance for a new cycle. A paid
+question with matching normalized text is blocked. New questions are allowed.
+Only question hashes, IDs, amounts and timestamps persist in producer.sqlite3
+under ~/Music/GHS/Studio. After reload the question is gone but a reservation
+can still be settled. Keep this file private. No public ports or Relay access.
 
-Local interface tests: python3 test_studio.py and node test-ui.cjs (Node 18+).
-The tests use a temporary folder, simulated API and DOM. No real inference.
-On Mac check actual playback, disk permissions, template routing, and model
-behavior. If your API requires auth, set ACESTEP_API_KEY locally in the shell
-that launches studio.py. Do not paste keys into a prompt or share them.
+VALIDATION
+python3 -B -m unittest test_studio test_producer
+node test-ui.cjs
+node test-producer.cjs
+Optional end-to-end test with Playwright and Chromium: python3 test_browser.py
+Tests use mock APIs, synthetic WAVs and temporary storage. No paid calls.
+
+REFERENCE MATCH AND FLOWAVE
+For detailed measurements, install FFmpeg separately if needed. Use Compare
+take or choose A, then choose a like-for-like B. Click Compare audio. This
+uses the existing GHS comparison engine. In Review with Claude or Magica,
+select Include reference match measurements, then prepare a fresh brief to
+include the numerical differences. Paths and plug-in names are omitted.
+Read FLOWAVE.md for the existing optional export and separate GHS Match tool.
+The basic meters and producer desk work without FFmpeg. For the two
+additional reference tests run python3 -B -m unittest test_match.

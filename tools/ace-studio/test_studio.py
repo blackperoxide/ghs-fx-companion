@@ -81,6 +81,17 @@ class Studio(unittest.TestCase):
         self.call("/create",self.p,WAV)
         self.wait()
         return self.call("/jobs")["jobs"][0]
+    def test_producer_routes(self):
+        origin="http://127.0.0.1:%s"%s.PORT
+        self.assertIn(b"measureSource",self.call("/producer.js"))
+        self.assertEqual(self.call("/producer")["budget"]["cap"],0)
+        data=dict(action="limit",amount="12.4")
+        self.call("/budget",data,code=403)
+        self.call("/budget",data,code=403,Origin="https://example.org")
+        self.assertEqual(self.call("/budget",data,Origin=origin)["available"],12.4)
+        self.call("/advise",{"brief":"test"},code=400,Origin=origin)
+        self.assertFalse(self.mock.submissions)
+
     def test_page(self):
         self.assertIn(s.TOKEN.encode(),self.call("/"))
         self.assertTrue(self.call("/health")["ok"])

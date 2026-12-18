@@ -1,4 +1,5 @@
-"""GHS ACE Studio. Standard library only. All network traffic stays on loopback."""
+"""GHS ACE Studio. Standard library only. Loopback UI with optional, user-approved Claude subprocess."""
+import producer
 import http.client, json, os, re, secrets, shutil, struct, tempfile, threading, time
 import urllib.parse, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -11,8 +12,8 @@ PORT = 8017
 API = 8001
 LIMIT = 256 * 1024**2
 TOKEN = secrets.token_hex(24)
-lock = threading.Lock()
 analyzing = threading.Lock()
+lock = threading.Lock()
 active = False
 
 def save(path, data):
@@ -63,9 +64,17 @@ def check_wave(f,size):
         if end>size: raise ValueError("Truncated audio.")
         if tag==b"fmt " and n>=16:
             fmt,ch,hz,rate,align,bits=struct.unpack("<HHIIHH",f.read(16))
-            if fmt not in (1,3,65534) or ch not in (1,2) or not hz or not align or rate!=hz*align:
+            if fmt==65534:
+                if n<40: raise ValueError("Invalid WAV extension.")
+                extra=f.read(24)
+                fmt=int.from_bytes(extra[8:12],"little")
+                if extra[12:]!=bytes.fromhex("00001000800000aa00389b71"): raise ValueError("Unsupported WAV encoding.")
+            if (fmt not in (1,3) or ch not in (1,2) or not hz or rate!=hz*align
+                    or bits not in ((32,64) if fmt==3 else (8,16,24,32)) or align!=ch*(bits//8)):
                 raise ValueError("Use mono or stereo PCM WAV.")
-        if tag==b"data" and rate and n: return n/rate
+        if tag==b"data" and rate and n:
+            if n%align: raise ValueError("Incomplete WAV sample frame.")
+            return n/rate
         f.seek(end+n%2)
     raise ValueError("Missing WAV data.")
 
@@ -184,7 +193,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length",str(len(data)))
         self.send_header("Cache-Control","no-store")
         self.send_header("X-Frame-Options","DENY")
-        self.send_header("Content-Security-Policy","default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'")
+        self.send_header("X-Content-Type-Options","nosniff")
+        self.send_header("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'")
         self.end_headers()
         self.wfile.write(data)
 
@@ -252,6 +262,8 @@ class Handler(BaseHTTPRequestHandler):
         global active
         host=f"127.0.0.1:{PORT}"
         if self.headers.get("Host")!=host:return self.reply({},403)
+        if not post and self.path=="/producer.js":
+            return self.reply((HERE/"producer.js").read_bytes(),200,"application/javascript")
         if not post and self.path=="/":
             return self.reply((HERE/"Studio.html").read_bytes().replace(b"__SESSION__",TOKEN.encode()),200,"text/html; charset=utf-8")
         if not post and re.fullmatch(r"/take-\d+-[a-f0-9]{8}\.wav",self.path):
@@ -259,6 +271,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("X-Studio")!=TOKEN or self.headers.get("Origin","http://"+host)!="http://"+host:
             return self.reply({},403)
         if not post:
+            if self.path=="/producer":
+                return self.reply({"claude":bool(producer.executable()),"budget":producer.budget(BASE,{})})
             if self.path=="/health":
                 info=api("/health")
                 if not isinstance(info,dict) or "ace" not in str(info.get("service","ACE-Step")).lower() or info.get("status") not in ("ok","healthy","ready"):raise ValueError("Unexpected /health response")
@@ -273,6 +287,10 @@ class Handler(BaseHTTPRequestHandler):
         d=json.loads(header)
         if not isinstance(d,dict):raise ValueError("Invalid request")
         if self.path=="/compare":return self.compare_audio(d,size-len(header))
+        if self.path in ("/budget","/advise"):
+            if size!=len(header) or self.headers.get("Origin")!="http://"+host:
+                return self.reply({},403)
+            return self.reply(producer.budget(BASE,d) if self.path=="/budget" else producer.advise(d))
         with lock:
             if self.path in ("/drop","/resume"):
                 j=next((i for i in jobs() if i["id"]==d["id"]),None)
