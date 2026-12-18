@@ -33,6 +33,17 @@ PRODUCE ONE CONTROLLED COMPARISON
    influence, steps and seed in this browser profile. It excludes file contents
    and the lyrics field. Clear site data to remove saved choices.
 
+YOUR STYLE ADD-ON (trained LoRA or LoKr)
+Put each trained add-on folder in ~/Music/GHS/Studio/Style Add-ons (a folder
+with adapter_config.json, or with lokr_weights.safetensors; up to four levels
+deep, so a whole training output folder works; an alias or symlink works too).
+Pick it under Style add-on and set its strength (start at 80%, lower it if the
+take copies your recordings too closely). Studio loads it into ACE-Step just
+before the take, reuses it while it stays selected, and switches it off for a
+take set to None. ACE-Step holds one add-on for all its clients, so another app
+using the same server can change it between takes. The recipe records the
+add-on and strength. The training pipeline is in tools/ace-train.
+
 ADVISORS
 Default mode uses local templates and measurements. Prepare brief generates
 editable text. Review for sensitive details, then copy it to Claude or Magica.
@@ -63,6 +74,7 @@ can still be settled. Keep this file private. No public ports or Relay access.
 
 VALIDATION
 python3 -B -m unittest test_studio test_producer
+(test_studio includes the style add-on checks against a mock ACE-Step.)
 node test-ui.cjs
 node test-producer.cjs
 Optional end-to-end test with Playwright and Chromium: python3 test_browser.py

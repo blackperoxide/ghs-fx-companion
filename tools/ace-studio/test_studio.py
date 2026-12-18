@@ -12,7 +12,16 @@ def wave_bytes():
 WAV=wave_bytes()
 class Mock(s.BaseHTTPRequestHandler):
     def log_message(self,*a):pass
+    def send(self,obj,status=200):
+        self.send_response(status)
+        self.end_headers()
+        self.wfile.write(json.dumps(obj).encode())
     def do_GET(self):
+        if self.path=="/v1/lora/status":
+            self.server.lora_calls.append("status")
+            lo=self.server.lora
+            if not lo["ready"]:return self.send({"detail":"Model not initialized"},500)
+            return self.send({"data":{"lora_loaded":lo["path"] is not None,"use_lora":lo["use"],"lora_scale":lo["scale"]}})
         if self.path=="/health":data=b'{"data":{"status":"ok"}}'
         else:data=WAV if self.server.case!="bad wav" else WAV[:-99]
         self.send_response(200)
@@ -20,6 +29,15 @@ class Mock(s.BaseHTTPRequestHandler):
         self.wfile.write(data)
     def do_POST(self):
         data=self.rfile.read(int(self.headers["Content-Length"]))
+        if self.path.startswith("/v1/"):
+            lo,body,name=self.server.lora,json.loads(data or b"{}"),self.path.split("/")[-1]
+            self.server.lora_calls.append(name)
+            if name=="init":lo["ready"]=True
+            elif name=="load":lo["path"]=body["lora_path"]
+            elif name=="unload":lo.update(path=None,use=False)
+            elif name=="scale":lo["scale"]=body["scale"]
+            elif name=="toggle":lo["use"]=body["use_lora"]
+            return self.send({"data":{"message":"\u2705 "+name}})
         if self.path=="/release_task":
             self.server.submissions.append(data)
             response={"task_id":"t1"}
@@ -53,9 +71,13 @@ class Studio(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory()
         s.BASE=Path(self.tmp.name)
         s.OUT=s.BASE/"ACE Renders"
+        s.ADDONS=s.BASE/"Style Add-ons"
         s.OUT.mkdir()
+        s.loaded_addon=None
         self.mock.case=""
         self.mock.submissions=[]
+        self.mock.lora=dict(ready=True,path=None,use=False,scale=1.0)
+        self.mock.lora_calls=[]
         self.mock.gate=threading.Event()
         self.mock.gate.set()
         self.p=dict(title="Test",mode="cover",prompt="riff",instrumental=True,steps=8,seed="0",strength=.84)
@@ -136,6 +158,63 @@ class Studio(unittest.TestCase):
     def test_partial_download(self):
         self.assertEqual(self.create("bad wav")["stage"],"paused")
         self.assertFalse(list(s.OUT.glob("*.wav")))
+    def make_addon(self,rel,marker="adapter_config.json"):
+        folder=s.ADDONS/rel
+        folder.mkdir(parents=True)
+        (folder/marker).write_text("{}")
+        return folder
+    def test_addon_listing(self):
+        self.assertEqual(self.call("/addons")["addons"],[])
+        self.make_addon("shawn-style/final")
+        self.make_addon("tone-lokr","lokr_weights.safetensors")
+        (s.ADDONS/"notes").mkdir()
+        (s.ADDONS/"notes"/"readme.txt").write_text("not an adapter")
+        self.make_addon(".hidden/x")
+        self.make_addon("a/b/c/d/e/too-deep")
+        self.assertEqual(sorted(self.call("/addons")["addons"]),["shawn-style/final","tone-lokr"])
+    def test_addon_take(self):
+        folder=self.make_addon("shawn-style/final")
+        j=self.call("/create",dict(self.p,addon="shawn-style/final",addon_scale=.65),WAV)
+        self.wait()
+        j=self.call("/jobs")["jobs"][0]
+        self.assertEqual(j["stage"],"ready")
+        self.assertEqual(j["addon"],{"name":"shawn-style/final","path":str(folder),"scale":.65})
+        self.assertEqual(self.mock.lora_calls,["status","load","scale","toggle"])
+        self.assertEqual(self.mock.lora,dict(ready=True,path=str(folder),use=True,scale=.65))
+        self.assertNotIn(b"addon",self.mock.submissions[0])
+        self.mock.lora_calls.clear()
+        self.call("/create",dict(self.p,addon="shawn-style/final",addon_scale=.9),WAV)
+        self.wait()
+        self.assertEqual(self.mock.lora_calls,["status","scale","toggle"])
+    def test_addon_switch_and_off(self):
+        self.make_addon("one")
+        two=self.make_addon("two")
+        for name in ("one","two"):
+            self.call("/create",dict(self.p,addon=name),WAV)
+            self.wait()
+        self.assertEqual(self.mock.lora_calls[-5:],["status","unload","load","scale","toggle"])
+        self.assertEqual(self.mock.lora["path"],str(two))
+        self.mock.lora_calls.clear()
+        self.call("/create",self.p,WAV)
+        self.wait()
+        self.assertEqual(self.mock.lora_calls,["status","toggle"])
+        self.assertFalse(self.mock.lora["use"])
+        self.assertNotIn("addon",self.call("/jobs")["jobs"][0])
+    def test_addon_uninitialized(self):
+        self.make_addon("one")
+        self.mock.lora["ready"]=False
+        self.call("/create",self.p,WAV)
+        self.wait()
+        self.assertEqual(self.mock.lora_calls,["status"])
+        self.call("/create",dict(self.p,addon="one"),WAV)
+        self.wait()
+        self.assertEqual(self.mock.lora_calls[1:],["status","init","status","load","scale","toggle"])
+    def test_addon_invalid(self):
+        self.make_addon("one")
+        for bad in (dict(addon="../one"),dict(addon="missing"),dict(addon="one",addon_scale=1.5)):
+            self.call("/create",dict(self.p,**bad),WAV,400)
+        self.assertFalse(self.mock.submissions)
+        self.assertFalse(self.mock.lora_calls)
     def test_origin(self):
         self.call("/jobs",code=403,Origin="https://example.org")
         self.call("/jobs",code=403,**{"X-Studio":"no"})

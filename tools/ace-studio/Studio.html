@@ -40,7 +40,10 @@ button,a,input,textarea,select{font:inherit;border-radius:9px;color:inherit}butt
 <label>Seconds<input id="seconds" type="number" min="10" max="600" value="60"></label>
 <label>Tempo (BPM)<input id="bpm" type="number" min="30" max="300" placeholder="Auto"></label></div>
 <label>Sound direction<textarea required id="prompt" maxlength="3000" rows="4" placeholder="Describe the band, groove and arrangement…"></textarea></label>
-<div class="row"><button type="button" class="quiet" id="heavy">Heavy riff</button><button type="button" class="quiet" id="soul">Neo-soul</button><button type="button" class="quiet" id="ambient">Ambient</button></div>
+<div class="row"><button type="button" class="quiet" id="mine">My sound</button><button type="button" class="quiet" id="heavy">Heavy riff</button><button type="button" class="quiet" id="soul">Neo-soul</button><button type="button" class="quiet" id="ambient">Ambient</button></div>
+<label>Style add-on<select id="addon"><option value="">None · base model</option></select></label>
+<label id="addonStrength" hidden>Add-on strength <output id="addonAmount">80%</output><input id="addonScale" type="range" min="0" max="100" value="80"></label>
+<small id="addonHint">Trained add-ons go in Music/GHS/Studio/Style Add-ons.</small>
 <label><input type="checkbox" checked id="instrumental"> Instrumental</label>
 <label id="words" hidden>Lyrics<textarea rows="5" id="lyrics" placeholder="Verse, chorus or blank for source phrasing" maxlength="9000"></textarea></label>
 <details><summary>Render settings</summary><div class="row"><label>Steps<select id="steps"><option value="8">8 · Turbo</option><option>16</option><option>32</option><option>50</option></select></label><label>Seed<input type="number" min="0" max="2147483647" id="seed" placeholder="Random"></label></div></details>
@@ -132,6 +135,17 @@ function selectMode(next){
 $("cover").onclick=()=>selectMode("cover");$("text").onclick=()=>selectMode("text2music");
 $("instrumental").onchange=()=>{$("words").hidden=$("instrumental").checked};
 $("strength").oninput=()=>{$("amount").textContent=$("strength").value+"%"};
+$("mine").onclick=()=>$("prompt").value="Psychedelic, dreamy trip-hop with neo-soul chords and touches of gospel and country. Slow chopped-and-screwed feel, glitchy stuttered transitions between three contrasting sections. Dark, swampy mood. Minimal live-feel jazzy drums, busy melodic bass, warm dusty keys. Haunting soulful male baritone lead vocal upfront, expressive falsetto lifts, slight wavering vibrato, vintage radio-filtered vocal tone. Intimate and healing.";
+$("addon").onchange=()=>{$("addonStrength").hidden=!$("addon").value};
+$("addonScale").oninput=()=>{$("addonAmount").textContent=$("addonScale").value+"%"};
+async function loadAddons(){
+ try{
+  const d=await request("/addons"),keep=$("addon").value,none=el("option","None · base model");none.value="";
+  $("addon").replaceChildren(none,...d.addons.map(n=>{const o=el("option",n);o.value=n;return o}));
+  $("addon").value=d.addons.includes(keep)?keep:"";$("addon").onchange();
+  $("addonHint").textContent=d.addons.length?d.addons.length+(d.addons.length>1?" add-ons":" add-on")+" in Music/GHS/Studio/Style Add-ons.":"No add-ons yet. Trained add-ons go in Music/GHS/Studio/Style Add-ons.";
+ }catch(e){$("addonHint").textContent="Add-on list unavailable: "+e.message}
+}
 $("heavy").onclick=()=>$("prompt").value="Melodic post-hardcore and nu metal. Wide Drop D guitars, dissonant ringing chords, pick bass locked to a syncopated kick, ghost notes and a huge room snare. Leave space before the band re-entry. Lift the chorus with upper octaves and end in a half-time breakdown.";
 $("soul").onclick=()=>$("prompt").value="Neo-soul and trip hop, Rhodes chords, fluid electric bass, laid-back rimshots and a filtered breakbeat. Open up the bridge with a clean guitar countermelody.";
 $("ambient").onclick=()=>$("prompt").value="Fingerpicked acoustic guitar, low cello, slow swells and gentle room ambience. Let each phrase decay before the next entrance.";
@@ -184,7 +198,7 @@ function render(j){
   if(j.sent)row.append(el("small","Sent to GHS ✓"));else act("Send to GHS","/drop");
  }
  if(j.stage==="paused")act("Resume check","/resume");
- const details=el("details","");details.append(el("summary","Render recipe"),el("p",p.prompt),el("small",p.inference_steps+" steps · "+(p.seed??"Random seed")+(p.audio_cover_strength!=null?" · Influence "+Math.round(p.audio_cover_strength*100)+"%":"")));
+ const details=el("details","");details.append(el("summary","Render recipe"),el("p",p.prompt),el("small",p.inference_steps+" steps · "+(p.seed??"Random seed")+(p.audio_cover_strength!=null?" · Influence "+Math.round(p.audio_cover_strength*100)+"%":"")+(j.addon?" · Add-on "+j.addon.name+" "+Math.round(j.addon.scale*100)+"%":" · Base model")));
  box.append(row,details);return box;
 }
 async function refresh(){
@@ -196,7 +210,7 @@ async function refresh(){
 $("form").onsubmit=async e=>{
  e.preventDefault();if(posting||busy||!available)return;
  if(mode==="cover"&&!source)return say("Choose a source WAV first.");
- const d={mode,instrumental:$("instrumental").checked,strength:$("strength").value/100};
+ const d={mode,instrumental:$("instrumental").checked,strength:$("strength").value/100,addon:$("addon").value,addon_scale:$("addonScale").value/100};
  for(const k of ["title","seconds","bpm","steps","lyrics","seed","prompt"])d[k]=$(k).value;
  posting=true;update();say("");
  try{await request("/create",d,mode==="cover"?source:null);await refresh();$("list").scrollIntoView({block:"nearest"})}
@@ -204,7 +218,7 @@ $("form").onsubmit=async e=>{
 };
 $("heavy").click();selectMode("cover");
 if(preview){$("preview").hidden=false;$("status").textContent="Offline preview";$("status").disabled=true}
-else{$("status").onclick=()=>{say("");health()};health();refresh();setInterval(refresh,3500)}
+else{$("status").onclick=()=>{say("");health();loadAddons()};health();loadAddons();refresh();setInterval(refresh,3500)}
 const players=[$("aPlayer"),$("bPlayer")], clips=[null,null];
 let current=0, downloadUrl, revision=0, running=false;
 function selectClip(i,f){

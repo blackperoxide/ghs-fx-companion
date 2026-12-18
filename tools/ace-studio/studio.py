@@ -8,6 +8,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 BASE = Path.home() / "Music/GHS/Studio"
 OUT = BASE / "ACE Renders"
+ADDONS = BASE / "Style Add-ons"
+ADDON_MARKERS = ("adapter_config.json", "lokr_weights.safetensors")
+loaded_addon = None  # adapter path this Studio last loaded into ACE-Step
 PORT = 8017
 API = 8001
 LIMIT = 256 * 1024**2
@@ -100,6 +103,56 @@ def params(d,duration=None):
         if not 0<=p["seed"]<=2147483647: raise ValueError("Invalid seed.")
     return p
 
+def addons():
+    """Trained style add-ons in Studio/Style Add-ons: LoRA folders (adapter_config.json) or LoKr
+    folders (lokr_weights.safetensors), up to four levels deep, symlinked folders included.
+    Returns (name, path) pairs, newest first; name is the path relative to the add-ons folder."""
+    found, seen = [], set()
+    if not ADDONS.is_dir(): return found
+    for root, dirs, files in os.walk(ADDONS, followlinks=True):
+        real = os.path.realpath(root)
+        rel = Path(root).relative_to(ADDONS)
+        if real in seen or len(rel.parts) > 4:
+            dirs[:] = []
+            continue
+        seen.add(real)
+        dirs[:] = sorted(x for x in dirs if not x.startswith("."))
+        if rel.parts and any(m in files for m in ADDON_MARKERS):
+            found.append((rel.as_posix(), Path(root)))
+    found.sort(key=lambda a: max(a[1].stat().st_mtime, *((a[1]/m).stat().st_mtime for m in ADDON_MARKERS if (a[1]/m).exists())), reverse=True)
+    return found
+
+def addon_choice(d):
+    name=str(d.get("addon") or "").strip()
+    if not name: return None
+    path=dict(addons()).get(name)
+    if not path: raise ValueError("Choose a style add-on from the list.")
+    scale=float(d.get("addon_scale",0.8))
+    if not 0<=scale<=1: raise ValueError("Add-on strength must be 0–100%.")
+    return dict(name=name,path=str(path),scale=round(scale,2))
+
+def apply_addon(choice):
+    """Put ACE-Step's adapter state in line with one take before it is submitted. The adapter is
+    server-wide, so a take without an add-on switches a loaded one off rather than unloading it."""
+    global loaded_addon
+    try: status=api("/v1/lora/status")
+    except ValueError as e:
+        if "not initialized" not in str(e).lower(): raise
+        if not choice: return
+        api("/v1/init",b"{}")
+        status=api("/v1/lora/status")
+    if not choice:
+        if status.get("lora_loaded") and status.get("use_lora"):
+            api("/v1/lora/toggle",json.dumps({"use_lora":False}).encode())
+        return
+    if not status.get("lora_loaded") or loaded_addon!=choice["path"]:
+        if status.get("lora_loaded"): api("/v1/lora/unload",b"{}")
+        loaded_addon=None
+        api("/v1/lora/load",json.dumps({"lora_path":choice["path"]}).encode())
+        loaded_addon=choice["path"]
+    api("/v1/lora/scale",json.dumps({"scale":choice["scale"]}).encode())
+    api("/v1/lora/toggle",json.dumps({"use_lora":True}).encode())
+
 def submit(p,src):
     if p["task_type"]=="text2music":
         return api("/release_task",json.dumps(p).encode())
@@ -124,6 +177,8 @@ def run(j,src):
             save(path,j)
     try:
         if not j.get("task"):
+            if j.get("addon"): update("sending","Loading style add-on "+j["addon"]["name"]+"…")
+            apply_addon(j.get("addon"))
             update("sending","Submitting one take. First model load can take several minutes.")
             result=submit(j["params"],src)
             j["task"]=result["task_id"]
@@ -277,6 +332,8 @@ class Handler(BaseHTTPRequestHandler):
                 info=api("/health")
                 if not isinstance(info,dict) or "ace" not in str(info.get("service","ACE-Step")).lower() or info.get("status") not in ("ok","healthy","ready"):raise ValueError("Unexpected /health response")
                 return self.reply({"ok":True})
+            if self.path=="/addons":
+                return self.reply({"addons":[n for n,_ in addons()],"folder":str(ADDONS)})
             if self.path=="/jobs":
                 with lock: result={"jobs":list(jobs()),"busy":active}
                 return self.reply(result)
@@ -319,6 +376,8 @@ class Handler(BaseHTTPRequestHandler):
                     src.seek(0)
                     duration=check_wave(src,size-len(header))
                 j=dict(id=f"take-{time.time_ns()}-{secrets.token_hex(4)}",title=d["title"].strip()[:72] or "Untitled",params=params(d,duration))
+                addon=addon_choice(d)
+                if addon:j["addon"]=addon
             j.update(stage="working",msg="Preparing audio…")
             save(OUT/(j["id"]+".json"),j)
             threading.Thread(target=run,args=(j,src),daemon=True).start()
@@ -338,6 +397,7 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     os.umask(0o077)
     OUT.mkdir(parents=True,exist_ok=True)
+    ADDONS.mkdir(parents=True,exist_ok=True)
     url=f"http://127.0.0.1:{PORT}/"
     with ThreadingHTTPServer(("127.0.0.1",PORT),Handler) as server:
         print("GHS ACE Studio  •  "+url+"\nKeep this open during a render. Control-C stops the interface.")
