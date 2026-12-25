@@ -3,6 +3,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_events/juce_events.h>
+#include "BeatGrid.h"
 #include <atomic>
 #include <vector>
 
@@ -12,7 +13,8 @@
  * favorites in a tray, export a keeper. No generative AI, no ML - four fixed
  * profiles (Bounce/Roll/Drift/Space) driving one deterministic (seeded)
  * chop/resequence routine, inspired by Looplair's Flip / oneplugin.ai's
- * FLIPSHIT.
+ * FLIPSHIT. "Beat lock" (on by default) puts every cut on the file's own
+ * tempo grid (BeatGrid.h); off = the original free-time chopping.
  *
  * Message-thread only except renderPreview() - unlike RiffHouse/Visuals/
  * Voice, Flip never analyses live input, so there is no background analysis
@@ -55,6 +57,13 @@ namespace Flip
         void setFilter(const juce::String& type, float cutoffHz, std::function<void()> onDone = nullptr); // "none" | "lowpass" | "highpass"
         void back(std::function<void()> onDone = nullptr);
 
+        /** Beat lock. These change how the NEXT flip is cut, never the audio you
+            are hearing. Changing the tempo clears the locked bars. */
+        void setBeatLock(bool shouldLock, std::function<void()> onDone = nullptr);
+        void setTempo(double bpm, std::function<void()> onDone = nullptr);       // <= 0 = back to the detected tempo
+        void setStepsPerBeat(int stepsPerBeat, std::function<void()> onDone = nullptr); // 1, 2 or 4
+        void setBarLocked(int bar, bool shouldLock, std::function<void()> onDone = nullptr);
+
         void heartCurrent();
         void unheart(int trayIndex);
         void loadFromTray(int trayIndex, std::function<void()> onDone = nullptr);
@@ -80,6 +89,9 @@ namespace Flip
         juce::AudioBuffer<float> buildFlip(const Profile& profile, juce::int64 seed) const;
         /** Pitch-shift (RiffHouse::timeStretch + resample) and filter, in place. */
         void applyFilterAndPitch(juce::AudioBuffer<float>& inOut) const;
+        /** The next flip: on the grid when beat lock is on and there is a tempo. */
+        juce::AudioBuffer<float> buildNext(const Profile& profile, juce::int64 seed);
+        BeatGrid::Grid currentGrid() const;
         void pushBaseToHistory();
         /** Re-renders `current` (the audible, audio-thread-shared buffer) from
             currentBase + the current pitch/filter settings. Call after any
@@ -94,6 +106,7 @@ namespace Flip
         // Background-thread-owned (see class comment) except where noted.
         juce::AudioBuffer<float> original;
         std::atomic<double> originalSampleRate { 44100.0 }; // written once per loadFile; read from getLiveState too
+        std::atomic<int> originalLength { 0 };                 // ditto
         juce::AudioBuffer<float> currentBase; // the chopped/reordered result, before pitch/filter
         juce::String loadedFileName;
         juce::String currentProfileId { "bounce" };
@@ -101,6 +114,12 @@ namespace Flip
         juce::String filterType { "none" };
         float filterCutoffHz = 2000.0f;
         juce::int64 pressCount = 0;
+        bool beatLock = true;
+        BeatGrid::Tempo detected;     // from the loaded file
+        double bpm = 0.0;             // in use: detected, or what the user typed
+        double firstBeatSeconds = 0.0;
+        int stepsPerBeat = 2;
+        std::vector<int> lockedBars;
         juce::var lastChords; // ChordDetect result for the loaded file, guarded by metaLock
 
         std::vector<juce::AudioBuffer<float>> history; // most recent last, capped at 8

@@ -70,6 +70,7 @@ target_sources(GHSFXCompanion PRIVATE
     Source/Console1Engine.cpp
     Source/VoiceEngine.cpp
     Source/FlipEngine.cpp
+    Source/BeatGrid.cpp
     Source/ChordEngine.cpp
     Source/ChordDetect.cpp
     Source/MidiLink.cpp

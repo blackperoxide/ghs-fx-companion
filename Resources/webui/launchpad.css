@@ -61,6 +61,14 @@
 
 .fl-btn-group { display: flex; gap: 6px; }
 
+.fl-beat-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.fl-beat-controls.off { opacity: 0.4; }
+.fl-beat input[type="number"] { width: 64px; background: var(--panel-2, transparent); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; }
+.fl-bars { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; flex: 0 0 auto; }
+.fl-bars:empty { display: none; }
+.fl-bar-chip { min-width: 30px; padding: 4px 7px; font-size: 11.5px; color: var(--text-dim); background: transparent; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+.fl-bar-chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+
 .fl-tray {
   display: flex;
   gap: 8px;

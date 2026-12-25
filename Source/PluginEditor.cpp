@@ -1290,6 +1290,27 @@ juce::WebBrowserComponent::Options& GHSFXCompanionEditor::addFlipFunctions(juce:
         .withNativeFunction("flReverse", [this](Args, Done done) { handleFlReverse(done); })
         .withNativeFunction("flSetPitch", [this](Args a, Done done) { handleFlSetPitch(a, done); })
         .withNativeFunction("flSetFilter", [this](Args a, Done done) { handleFlSetFilter(a, done); })
+        // Beat lock: these shape the next flip, so nothing you hear changes until you press.
+        .withNativeFunction("flSetBeatLock", [this](Args a, Done done)
+        {
+            auto& flip = ghsProcessor.getFlip();
+            flip.setBeatLock(a.size() > 0 && (bool) a[0], [&flip, done] { done(flip.getLiveState()); });
+        })
+        .withNativeFunction("flSetTempo", [this](Args a, Done done)
+        {
+            auto& flip = ghsProcessor.getFlip();
+            flip.setTempo(a.size() > 0 ? (double) a[0] : 0.0, [&flip, done] { done(flip.getLiveState()); });
+        })
+        .withNativeFunction("flSetGrid", [this](Args a, Done done)
+        {
+            auto& flip = ghsProcessor.getFlip();
+            flip.setStepsPerBeat(a.size() > 0 ? (int) a[0] : 2, [&flip, done] { done(flip.getLiveState()); });
+        })
+        .withNativeFunction("flLockBar", [this](Args a, Done done)
+        {
+            auto& flip = ghsProcessor.getFlip();
+            flip.setBarLocked(a.size() > 0 ? (int) a[0] : -1, a.size() > 1 && (bool) a[1], [&flip, done] { done(flip.getLiveState()); });
+        })
         .withNativeFunction("flBack", [this](Args, Done done) { handleFlBack(done); })
         .withNativeFunction("flHeart", [this](Args, Done done) { handleFlHeart(done); })
         .withNativeFunction("flUnheart", [this](Args a, Done done) { handleFlUnheart(a); done({}); })

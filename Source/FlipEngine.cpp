@@ -111,14 +111,23 @@ void Engine::loadFile(const juce::File& file, std::function<void(bool, double)> 
 
             original = std::move(buf);
             originalSampleRate.store(reader->sampleRate);
+            originalLength.store(original.getNumSamples());
             lengthSeconds = (double) original.getNumSamples() / reader->sampleRate;
             pressCount = 0;
+
+            const auto named = BeatGrid::tempoFromName(file.getFileNameWithoutExtension());
+            auto tempo = BeatGrid::detect(original, reader->sampleRate, named);
+            tempo.fromName = named > 0.0;
 
             {
                 const juce::ScopedLock l(metaLock);
                 loadedFileName = file.getFileName();
                 history.clear();
                 lastChords = juce::var(); // belonged to the previous file
+                detected = tempo;
+                bpm = tempo.bpm;
+                firstBeatSeconds = tempo.firstBeatSeconds;
+                lockedBars.clear();
             }
 
             currentBase = original;
@@ -198,6 +207,39 @@ juce::AudioBuffer<float> Engine::buildFlip(const Profile& profile, juce::int64 s
     return out;
 }
 
+BeatGrid::Grid Engine::currentGrid() const
+{
+    return BeatGrid::makeGrid(original.getNumSamples(), originalSampleRate.load(), bpm, firstBeatSeconds, stepsPerBeat);
+}
+
+juce::AudioBuffer<float> Engine::buildNext(const Profile& profile, juce::int64 seed)
+{
+    if (beatLock)
+    {
+        const auto grid = currentGrid();
+        if (grid.valid())
+        {
+            // Before the first flip (or after a free-time one) there is nothing on
+            // this grid to keep, so a locked bar means "keep that bar of the original".
+            juce::AudioBuffer<float> asLoaded;
+            const juce::AudioBuffer<float>* keepFrom = &currentBase;
+            if (! lockedBars.empty() && currentBase.getNumSamples() != grid.length())
+            {
+                asLoaded.setSize(original.getNumChannels(), grid.length());
+                asLoaded.clear();
+                const int start = juce::roundToInt(grid.firstStep);
+                const int n = juce::jmin(grid.length(), original.getNumSamples() - start);
+                for (int c = 0; c < asLoaded.getNumChannels(); ++c)
+                    asLoaded.copyFrom(c, 0, original, c, start, n);
+                keepFrom = &asLoaded;
+            }
+            return BeatGrid::build(original, grid, BeatGrid::styleFor(profile.id), originalSampleRate.load(),
+                                   seed, keepFrom, lockedBars);
+        }
+    }
+    return buildFlip(profile, seed);
+}
+
 void Engine::applyFilterAndPitch(juce::AudioBuffer<float>& inOut) const
 {
     const double sr = originalSampleRate.load();
@@ -272,7 +314,7 @@ void Engine::flip(const juce::String& profileId, std::function<void()> onDone)
             if (p.id == profileId) { chosen = &p; break; }
 
         pushBaseToHistory();
-        currentBase = buildFlip(*chosen, ++pressCount);
+        currentBase = buildNext(*chosen, ++pressCount);
 
         {
             const juce::ScopedLock l(metaLock);
@@ -296,11 +338,17 @@ void Engine::turn(const juce::String& rerollPoint, std::function<void()> onDone)
         }
 
         const int n = currentBase.getNumSamples();
-        // "lastBar" has no tempo info to work from here - approximated as the
-        // final eighth of the current flip until Flip gains its own BPM input.
-        const int splitSample = rerollPoint == "half" ? n / 2
-                               : rerollPoint == "end" ? (int) (n * 0.9)
-                                                       : (int) (n * 0.875); // lastBar (approx)
+        // On the grid: half the bars / the last beat / the last bar. Free time has
+        // no bars to go by, so those are approximated as fractions of the length.
+        const auto grid = currentGrid();
+        const bool onGrid = beatLock && grid.valid() && grid.length() == n;
+        const int splitSample = onGrid
+            ? grid.outPos(rerollPoint == "half" ? (grid.numBars() > 1 ? grid.numBars() / 2 * grid.stepsPerBar() : grid.numSteps / 2)
+                          : rerollPoint == "end" ? grid.numSteps - grid.stepsPerBeat
+                                                 : juce::jmax(0, grid.numSteps - grid.stepsPerBar()))
+            : rerollPoint == "half" ? n / 2
+            : rerollPoint == "end" ? (int) (n * 0.9)
+                                   : (int) (n * 0.875); // lastBar (approx)
 
         juce::String profileId;
         {
@@ -317,17 +365,21 @@ void Engine::turn(const juce::String& rerollPoint, std::function<void()> onDone)
         for (int c = 0; c < kept.getNumChannels(); ++c)
             kept.copyFrom(c, 0, currentBase, c, 0, splitSample);
 
-        auto tail = buildFlip(*chosen, ++pressCount);
-        const int tailLen = juce::jmin(tail.getNumSamples(), n - splitSample);
+        // On the grid the new take is the same length and already lines up, so its
+        // own second part is used; in free time any stretch will do.
+        auto tail = onGrid ? buildNext(*chosen, ++pressCount) : buildFlip(*chosen, ++pressCount);
+        const int tailStart = onGrid ? splitSample : 0;
+        const int tailLen = juce::jmin(tail.getNumSamples() - tailStart, n - splitSample);
 
         juce::AudioBuffer<float> out(kept.getNumChannels(), splitSample + tailLen);
         for (int c = 0; c < out.getNumChannels(); ++c)
         {
             out.copyFrom(c, 0, kept, c, 0, splitSample);
             if (tailLen > 0)
-                out.copyFrom(c, splitSample, tail, c, 0, tailLen);
+                out.copyFrom(c, splitSample, tail, c, tailStart, tailLen);
         }
-        addFade(out, (int) (0.003 * originalSampleRate.load()));
+        if (! onGrid)
+            addFade(out, (int) (0.003 * originalSampleRate.load()));
 
         currentBase = std::move(out);
         recomputeCurrentFromBase();
@@ -397,6 +449,61 @@ void Engine::back(std::function<void()> onDone)
         {
             currentBase = std::move(restored);
             recomputeCurrentFromBase();
+        }
+        if (onDone) juce::MessageManager::callAsync(onDone);
+    });
+}
+
+void Engine::setBeatLock(bool shouldLock, std::function<void()> onDone)
+{
+    pool.addJob([this, shouldLock, onDone]
+    {
+        { const juce::ScopedLock l(metaLock); beatLock = shouldLock; }
+        if (onDone) juce::MessageManager::callAsync(onDone);
+    });
+}
+
+void Engine::setTempo(double newBpm, std::function<void()> onDone)
+{
+    pool.addJob([this, newBpm, onDone]
+    {
+        const bool toDetected = newBpm <= 0.0;
+        const double wanted = toDetected ? detected.bpm : juce::jlimit(30.0, 300.0, newBpm);
+        // The first beat depends on the tempo, so look for it again.
+        const double first = toDetected ? detected.firstBeatSeconds
+                                        : BeatGrid::detect(original, originalSampleRate.load(), wanted).firstBeatSeconds;
+        {
+            const juce::ScopedLock l(metaLock);
+            bpm = wanted;
+            firstBeatSeconds = first;
+            lockedBars.clear();
+        }
+        if (onDone) juce::MessageManager::callAsync(onDone);
+    });
+}
+
+void Engine::setStepsPerBeat(int steps, std::function<void()> onDone)
+{
+    pool.addJob([this, steps, onDone]
+    {
+        {
+            // Bars keep their length whatever the grid, so locked bars stay locked.
+            const juce::ScopedLock l(metaLock);
+            stepsPerBeat = steps >= 4 ? 4 : steps >= 2 ? 2 : 1;
+        }
+        if (onDone) juce::MessageManager::callAsync(onDone);
+    });
+}
+
+void Engine::setBarLocked(int bar, bool shouldLock, std::function<void()> onDone)
+{
+    pool.addJob([this, bar, shouldLock, onDone]
+    {
+        {
+            const juce::ScopedLock l(metaLock);
+            lockedBars.erase(std::remove(lockedBars.begin(), lockedBars.end(), bar), lockedBars.end());
+            if (shouldLock && juce::isPositiveAndBelow(bar, currentGrid().numBars()))
+                lockedBars.push_back(bar);
         }
         if (onDone) juce::MessageManager::callAsync(onDone);
     });
@@ -566,6 +673,17 @@ juce::var Engine::getLiveState()
         o->setProperty("trayCount", (int) tray.size());
         o->setProperty("historyCount", (int) history.size());
         o->setProperty("chords", lastChords);
+        o->setProperty("beatLock", beatLock);
+        o->setProperty("bpm", bpm);
+        o->setProperty("detectedBpm", detected.bpm);
+        o->setProperty("tempoFromName", detected.fromName);
+        o->setProperty("tempoConfidence", detected.confidence);
+        o->setProperty("stepsPerBeat", stepsPerBeat);
+        const auto grid = BeatGrid::makeGrid(originalLength.load(), originalSampleRate.load(), bpm, firstBeatSeconds, stepsPerBeat);
+        o->setProperty("bars", grid.valid() ? grid.numBars() : 0);
+        juce::Array<juce::var> locked;
+        for (int b : lockedBars) locked.add(b);
+        o->setProperty("lockedBars", locked);
     }
     o->setProperty("playing", playing.load());
 

@@ -1,5 +1,23 @@
 # Handoff: GHS FX Companion
 
+## Newest work: Flip locks to the beat (branch `flip-beat-lock`, off `ghs-studio-drum-gate`, 2026-12-25)
+`Source/BeatGrid.*` (new, pure, no ML): tempo from the file name or an onset autocorrelation, first
+beat, a whole-bar grid, and `build()` = the on-grid flip. Flip > "Lock to beat" is ON by default; off
+= the old free-time `buildFlip`, unchanged. Chops never cross a bar line, every "1" comes from a "1",
+most chops come from the same spot in another bar (groove survives), pitch moves are only
+octave/fourth/fifth. Result is exactly N whole bars so it loops. UI: tempo box + half/double, cut
+size (1/4, 1/8, 1/16), "Keep bars" chips (locked bars stay sample-exact), Turn > Last Bar is a real bar.
+Also fixed: the big FLIP button had no click handler (now re-flips the current profile), and Flip's
+controls stayed disabled when the window was reopened with a file loaded.
+Asked for with Reshape (retroloops.com) as the reference; ideas only, nothing copied. Not built yet,
+in suggested order: follow the DAW's tempo, slices on MIDI keys, per-slice controls + swap, moving
+FX pads. Stutter exists inside the profiles but has no knob.
+VERIFIED (Linux, JUCE 8.0.4): `tools/beatgrid` 45/45 (cuts within 2 samples of the grid, exact length,
+locks, engine end to end); detects 75 BPM / 8 bars on the real "Hear Me Answer" bounce; full VST3
+builds; screen exercised in Chromium with a mock bridge (desktop + phone). NOT verified: macOS/AU,
+Logic, tempo detection on beatless or loose live takes (type the tempo there). Fast loops (140) can
+read as half time - use 2x. Preview playback still starts when pressed, not on the DAW's bar.
+
 ## Newest work: Drum Gate merged in (branch `ghs-studio-drum-gate`, 2026-12-24)
 `ghs-studio-full` (including the Dec 14 Flip > Find chords commit 7b2e49f, which until now existed
 only on Shawn's Mac) + `claude/focused-brown-sgios6` (GHS Drum Gate). Only conflict was

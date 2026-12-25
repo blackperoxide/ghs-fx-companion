@@ -822,6 +822,24 @@
           <button id="flPlayBtn" class="btn btn-ghost small" disabled>Play</button>
         </div>
 
+        <div class="fl-row fl-beat">
+          <label title="Every cut lands on the beat. Off = free-time chops, good for textures">
+            <input type="checkbox" id="flBeatLock" checked disabled /> Lock to beat</label>
+          <span id="flBeatControls" class="fl-beat-controls">
+            <label>Tempo <input type="number" id="flBpm" min="30" max="300" step="0.1" disabled /> BPM</label>
+            <button id="flBpmHalf" class="btn btn-ghost small" disabled title="Half the tempo">&#189;</button>
+            <button id="flBpmDouble" class="btn btn-ghost small" disabled title="Double the tempo">2&#215;</button>
+            <label>Cut size
+              <select id="flGrid" disabled>
+                <option value="1">1/4 - big</option>
+                <option value="2" selected>1/8</option>
+                <option value="4">1/16 - tight</option>
+              </select></label>
+            <span id="flTempoNote" class="muted small"></span>
+          </span>
+        </div>
+        <div class="fl-bars" id="flBars"></div>
+
         <div class="fl-profiles" id="flProfiles"></div>
 
         <button id="flPressBtn" class="btn btn-primary fl-flip-btn" disabled>FLIP</button>
@@ -887,7 +905,8 @@
   }
 
   function setControlsEnabled(enabled) {
-    ["flPlayBtn", "flPressBtn", "flReverseBtn", "flBackBtn", "flPitch", "flFilterType", "flFilterCutoff", "flHeartBtn", "flExportBtn", "flFindChordsBtn"]
+    ["flPlayBtn", "flPressBtn", "flReverseBtn", "flBackBtn", "flPitch", "flFilterType", "flFilterCutoff", "flHeartBtn", "flExportBtn", "flFindChordsBtn",
+     "flBeatLock", "flBpm", "flBpmHalf", "flBpmDouble", "flGrid"]
       .forEach((id) => { document.getElementById(id).disabled = !enabled; });
     Array.from(document.querySelectorAll("#flProfiles button, #flTurnGroup button")).forEach((b) => (b.disabled = !enabled));
   }
@@ -917,6 +936,54 @@
       b.addEventListener("click", async () => onLive(await callNative("flTurn", t.id)));
       turnWrap.appendChild(b);
     });
+  }
+
+  /* ---------------- Beat lock (Source/BeatGrid.*) ---------------- */
+
+  const MAX_BAR_CHIPS = 32; // longer files still flip on the beat, just without per-bar locks
+
+  function renderBeat() {
+    const live = FL.live || {};
+    const on = live.beatLock !== false;
+    document.getElementById("flBeatLock").checked = on;
+    document.getElementById("flBeatControls").classList.toggle("off", !on);
+    const bpm = live.bpm || 0;
+    const box = document.getElementById("flBpm");
+    if (document.activeElement !== box) box.value = bpm ? String(Math.round(bpm * 100) / 100) : "";
+    document.getElementById("flGrid").value = String(live.stepsPerBeat || 2);
+
+    let note = "";
+    if (live.loadedFileName && on) {
+      if (!bpm) note = "No clear beat found. Type the tempo to lock to it.";
+      else if (Math.abs(bpm - (live.detectedBpm || 0)) > 0.01) note = "Set by you.";
+      else if (live.tempoFromName) note = "From the file name.";
+      else note = "Found by listening. Change it if it's off.";
+    }
+    document.getElementById("flTempoNote").textContent = note;
+
+    // Rebuilt only when something changed: this runs ~30x a second.
+    const bars = on ? live.bars || 0 : 0;
+    const locked = live.lockedBars || [];
+    const key = bars + "|" + locked.slice().sort().join(",");
+    if (key === FL.barsKey) return;
+    FL.barsKey = key;
+    const wrap = document.getElementById("flBars");
+    wrap.innerHTML = "";
+    if (bars < 2 || bars > MAX_BAR_CHIPS) return;
+    const label = document.createElement("span");
+    label.className = "muted small";
+    label.textContent = "Keep bars:";
+    wrap.appendChild(label);
+    for (let i = 0; i < bars; i++) {
+      const isLocked = locked.includes(i);
+      const b = document.createElement("button");
+      b.className = "fl-bar-chip" + (isLocked ? " on" : "");
+      b.textContent = String(i + 1);
+      b.setAttribute("aria-pressed", String(isLocked));
+      b.title = isLocked ? "Bar " + (i + 1) + " stays as it is. Click to let it flip" : "Click to keep bar " + (i + 1) + " as it is";
+      b.addEventListener("click", async () => onLive(await callNative("flLockBar", i, !isLocked)));
+      wrap.appendChild(b);
+    }
   }
 
   function renderTray() {
@@ -1048,6 +1115,15 @@
       else { await callNative("flStop"); btn.textContent = "Play"; }
     });
 
+    document.getElementById("flPressBtn").addEventListener("click", async () =>
+      onLive(await callNative("flPress", (FL.live && FL.live.profile) || "bounce")));
+
+    document.getElementById("flBeatLock").addEventListener("change", async (e) => onLive(await callNative("flSetBeatLock", e.target.checked)));
+    document.getElementById("flBpm").addEventListener("change", async (e) => onLive(await callNative("flSetTempo", parseFloat(e.target.value) || 0)));
+    document.getElementById("flBpmHalf").addEventListener("click", async () => onLive(await callNative("flSetTempo", ((FL.live && FL.live.bpm) || 0) / 2)));
+    document.getElementById("flBpmDouble").addEventListener("click", async () => onLive(await callNative("flSetTempo", ((FL.live && FL.live.bpm) || 0) * 2)));
+    document.getElementById("flGrid").addEventListener("change", async (e) => onLive(await callNative("flSetGrid", parseInt(e.target.value, 10))));
+
     document.getElementById("flReverseBtn").addEventListener("click", async () => onLive(await callNative("flReverse")));
     document.getElementById("flBackBtn").addEventListener("click", async () => onLive(await callNative("flBack")));
     document.getElementById("flHeartBtn").addEventListener("click", async () => { await callNative("flHeart"); refresh(); });
@@ -1071,7 +1147,10 @@
 
   function onLive(live) {
     if (!live) return;
+    const hadFile = !!(FL.live && FL.live.loadedFileName);
     FL.live = live;
+    if (!hadFile && live.loadedFileName) setControlsEnabled(true); // window reopened with a file already loaded
+    renderBeat();
     document.getElementById("flFileName").textContent = live.loadedFileName || "No file loaded";
     document.getElementById("flPosition").textContent =
       fmtTime(live.positionSeconds || 0) + " / " + fmtTime(live.lengthSeconds || 0);
