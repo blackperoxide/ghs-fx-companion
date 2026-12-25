@@ -1,5 +1,14 @@
 # Handoff: GHS FX Companion
 
+## Newest work: Drum Gate merged in (branch `ghs-studio-drum-gate`, 2026-12-24)
+`ghs-studio-full` (including the Dec 14 Flip > Find chords commit 7b2e49f, which until now existed
+only on Shawn's Mac) + `claude/focused-brown-sgios6` (GHS Drum Gate). Only conflict was
+`.gitignore`; both sides kept. Drum Gate stays its own AU/VST3 (`DrumGate/`, read its README), built
+by the same `./rebuild.sh`; it is not inside the Companion window. `feature/ace-*` is NOT merged.
+VERIFIED here (Linux, JUCE 8.0.4): full project builds (Companion VST3 + Standalone, scanner, Drum
+Gate VST3), all 4 Drum Gate ctest suites pass, Console 1 + Studio lattice node tests pass.
+NOT verified: macOS/AU build, auval, Logic, real drum audio.
+
 ## Flip > Find chords: audio to chords (branch `ghs-studio-full`, 2026-12-14)
 `Source/ChordDetect.*` (new, pure, no ML, nothing uploaded): FFT chromagram (~0.34 s window,
 ~90 ms hop, 40 Hz-1.6 kHz folded onto pitch classes, gentle per-frame log compression) scored
