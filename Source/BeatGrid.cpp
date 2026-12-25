@@ -1,4 +1,5 @@
 #include "BeatGrid.h"
+#include "RiffHouseEngine.h"
 #include <algorithm>
 #include <cmath>
 #include <numeric>
@@ -309,6 +310,56 @@ juce::AudioBuffer<float> build(const juce::AudioBuffer<float>& source, const Gri
         else
             renderChop(source, srcStart, out, a, len, speed, reversed, sr);
         step += steps;
+    }
+    return out;
+}
+
+double foldedRate(double oldBpm, double newBpm, int& doublings)
+{
+    doublings = 0;
+    if (oldBpm <= 0.0 || newBpm <= 0.0) return 1.0;
+    doublings = juce::roundToInt(std::log2(newBpm / oldBpm));
+    return newBpm / oldBpm / std::pow(2.0, doublings);
+}
+
+juce::AudioBuffer<float> retime(const juce::AudioBuffer<float>& loop, int numBeats, double rate)
+{
+    const int n = loop.getNumSamples(), chans = loop.getNumChannels();
+    if (n == 0 || chans == 0 || numBeats <= 0 || rate <= 0.0 || std::abs(rate - 1.0) < 1.0e-6) return loop;
+
+    const double outLen = n / rate;
+    juce::AudioBuffer<float> out(chans, juce::roundToInt(outLen));
+    out.clear();
+    const int extra = 4096; // the stretcher needs run-off past the end of each beat
+    const int blend = 96;   // ~2 ms where one beat hands over to the next
+
+    for (int b = 0; b < numBeats; ++b)
+    {
+        const int from = (int) ((juce::int64) b * n / numBeats), to = (int) ((juce::int64) (b + 1) * n / numBeats);
+        juce::AudioBuffer<float> beat(chans, juce::jmax(8192, to - from + extra));
+        for (int c = 0; c < chans; ++c)
+            for (int i = 0; i < beat.getNumSamples(); ++i)
+            {
+                // Past its own end a beat reads backwards into itself, never on into the
+                // next beat: the stretcher would let that beat's hit through early (a flam).
+                const int len = to - from, k = i % (2 * len);
+                beat.setSample(c, i, loop.getSample(c, from + (k < len ? k : 2 * len - 1 - k)));
+            }
+        const auto stretched = RiffHouse::timeStretch(beat, rate);
+
+        const int outFrom = juce::roundToInt(b * outLen / numBeats), outTo = juce::roundToInt((b + 1) * outLen / numBeats);
+        for (int c = 0; c < chans; ++c)
+        {
+            const float* s = stretched.getReadPointer(c);
+            float* d = out.getWritePointer(c);
+            for (int i = 0; i < outTo - outFrom + blend && i < stretched.getNumSamples(); ++i)
+            {
+                float g = 1.0f;
+                if (i < blend) g = (float) i / (float) blend;
+                else if (i >= outTo - outFrom) g = 1.0f - (float) (i - (outTo - outFrom)) / (float) blend;
+                d[(outFrom + i) % out.getNumSamples()] += s[i] * g;
+            }
+        }
     }
     return out;
 }

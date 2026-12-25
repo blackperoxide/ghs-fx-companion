@@ -2,8 +2,10 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <juce_data_structures/juce_data_structures.h>
 #include <juce_events/juce_events.h>
 #include "BeatGrid.h"
+#include "SlicePlayer.h"
 #include <atomic>
 #include <vector>
 
@@ -38,11 +40,11 @@ namespace Flip
 
     const std::vector<Profile>& profiles();
 
-    class Engine
+    class Engine : private juce::Timer
     {
     public:
         Engine();
-        ~Engine();
+        ~Engine() override;
 
         void prepare(double hostSampleRate) noexcept;
 
@@ -57,16 +59,30 @@ namespace Flip
         void setFilter(const juce::String& type, float cutoffHz, std::function<void()> onDone = nullptr); // "none" | "lowpass" | "highpass"
         void back(std::function<void()> onDone = nullptr);
 
-        /** Beat lock. These change how the NEXT flip is cut, never the audio you
-            are hearing. Changing the tempo clears the locked bars. */
+        /** Beat lock. These change how the NEXT flip is cut; a flip you already have
+            stays as it is. Changing the tempo clears the locked bars. */
         void setBeatLock(bool shouldLock, std::function<void()> onDone = nullptr);
         void setTempo(double bpm, std::function<void()> onDone = nullptr);       // <= 0 = back to the detected tempo
         void setStepsPerBeat(int stepsPerBeat, std::function<void()> onDone = nullptr); // 1, 2 or 4
         void setBarLocked(int bar, bool shouldLock, std::function<void()> onDone = nullptr);
 
+        /** Follow song tempo: an on-grid flip is stretched (pitch kept) to the DAW's
+            tempo, and Play runs in time with the DAW's own playback. */
+        void setFollowSong(bool shouldFollow, std::function<void()> onDone = nullptr);
+
+        /** Playing the slices of the current flip. Settings save with the song. */
+        SlicePlayer& getSlices() noexcept { return slices; }
+
         void heartCurrent();
         void unheart(int trayIndex);
         void loadFromTray(int trayIndex, std::function<void()> onDone = nullptr);
+
+        /** Audio thread, once per block, before the two below. bpm 0 = the host has none. */
+        void setTransport(bool hostPlaying, double bpm, double ppq) noexcept;
+
+        /** Audio thread, before the Rack: plays slices from `midi` into `buffer`, and
+            takes the notes it used out of `midi` so an instrument doesn't double them. */
+        void processSlices(juce::MidiBuffer& midi, juce::AudioBuffer<float>& buffer) noexcept;
 
         /** Audio thread. Call where RiffHouse::Engine::renderBacking is
             called, after the rack. Additive mix, never blocks (try-lock). */
@@ -84,13 +100,52 @@ namespace Flip
         /** Message thread, ~30 Hz. */
         juce::var getLiveState();
 
+        /** What a song needs to get this flip back: the file's location and the steps
+            that made the result - no audio. If the file has moved, the state is kept
+            as it was (and getLiveState has "missingFile"), so re-saving loses nothing. */
+        juce::ValueTree toState() const;
+        void fromState(const juce::ValueTree& state, std::function<void()> onDone = nullptr);
+
     private:
+        /** One step from the loaded file to the result. Replaying them gives the same audio. */
+        struct Op
+        {
+            enum Type { flip = 0, turn = 1, reverse = 2 };
+            int type = flip;
+            juce::String profile { "bounce" }, point;
+            juce::int64 seed = 0;
+            bool beatLock = true;
+            double bpm = 0.0, firstBeat = 0.0;
+            int stepsPerBeat = 2;
+            std::vector<int> lockedBars;
+        };
+        using Recipe = std::vector<Op>;
+        struct Snapshot
+        {
+            juce::AudioBuffer<float> base;
+            Recipe recipe;
+            float pitch = 0.0f;
+            juce::String filterType { "none" };
+            float filterCutoff = 2000.0f;
+        };
+
+        void timerCallback() override;
+        Op makeOp(int type, const juce::String& profileId);
+        /** Runs one step on `base`. Pure apart from reading `original`. */
+        void apply(const Op& op, juce::AudioBuffer<float>& base) const;
+        /** makeOp + apply + remember it, then re-render. */
+        void perform(Op op);
+        bool readOriginal(const juce::File& file);
+        BeatGrid::Grid gridFor(const Op& op) const;
+        static juce::ValueTree recipeToTree(const juce::Identifier& name, const Recipe&);
+        static Recipe recipeFromTree(const juce::ValueTree&);
+
         /** Builds a new currentBase by chopping/reordering `original`. */
         juce::AudioBuffer<float> buildFlip(const Profile& profile, juce::int64 seed) const;
         /** Pitch-shift (RiffHouse::timeStretch + resample) and filter, in place. */
         void applyFilterAndPitch(juce::AudioBuffer<float>& inOut) const;
-        /** The next flip: on the grid when beat lock is on and there is a tempo. */
-        juce::AudioBuffer<float> buildNext(const Profile& profile, juce::int64 seed);
+        /** A flip of `op`: on the grid when beat lock is on and there is a tempo. */
+        juce::AudioBuffer<float> buildNext(const Op& op, const juce::AudioBuffer<float>& previous) const;
         BeatGrid::Grid currentGrid() const;
         void pushBaseToHistory();
         /** Re-renders `current` (the audible, audio-thread-shared buffer) from
@@ -101,7 +156,7 @@ namespace Flip
         juce::AudioFormatManager formats;
         juce::ThreadPool pool { 1 };
 
-        double hostSampleRate = 44100.0;
+        std::atomic<double> hostSampleRate { 44100.0 };
 
         // Background-thread-owned (see class comment) except where noted.
         juce::AudioBuffer<float> original;
@@ -122,8 +177,12 @@ namespace Flip
         std::vector<int> lockedBars;
         juce::var lastChords; // ChordDetect result for the loaded file, guarded by metaLock
 
-        std::vector<juce::AudioBuffer<float>> history; // most recent last, capped at 8
-        std::vector<juce::AudioBuffer<float>> tray;     // hearted flips, capped at 8
+        Recipe recipe;                 // how currentBase was made from original
+        std::vector<Snapshot> history; // most recent last, capped at 8
+        std::vector<Snapshot> tray;    // hearted flips, capped at 8
+        juce::String loadedPath, missingFile;
+        juce::ValueTree pendingState;  // a saved state not (or not yet) restored
+        bool followSong = true;
 
         // Guards loadedFileName/currentProfileId/pitchSemitones/filterType/
         // filterCutoffHz/tray/history - written only from the single
@@ -138,6 +197,22 @@ namespace Flip
         std::atomic<bool> playing { false };
         std::atomic<juce::int64> playPos { 0 };
         std::atomic<float> gain { 0.9f };
+        double currentBeats = 0.0;     // song beats in `current`; 0 = not on a grid
+        int currentSlices = 0;
+        juce::uint32 currentGeneration = 0;
+        bool renderedToSong = false;   // stretched to the song, so Play can run with it
+
+        SlicePlayer slices;
+        juce::MidiBuffer keptMidi;     // audio thread, preallocated
+
+        // Transport: written by the audio thread, tempo also read by the timer.
+        std::atomic<double> hostBpm { 0.0 };
+        bool hostPlaying = false;
+        double hostPpq = 0.0;
+        std::atomic<bool> ranWithSong { false };
+        double renderedForBpm = 0.0;   // pool thread
+        bool tempoHandled = false;     // message thread
+        double timerBpm = 0.0;         // message thread: last tempo seen, to wait for it to settle
 
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Engine)
     };

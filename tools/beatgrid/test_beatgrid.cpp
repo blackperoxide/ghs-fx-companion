@@ -154,6 +154,163 @@ int main(int argc, char** argv)
         first.flip("roll", done); wait(d);
         check(first.getLiveState().getProperty("loadedFileName", "x").toString().isEmpty(), "engine: flipping with nothing loaded is harmless");
     }
+
+    // ---- another tempo: exact length, every beat where it belongs, same pitch, no gap at the loop point
+    for (double to : { 60.0, 82.0, 90.0, 105.0 })
+    {
+        const int beats = 32; const double from = 75.0;
+        juce::AudioBuffer<float> src(1, (int) (beats * 60.0 / from * sr)); src.clear();
+        for (int i = 0; i < src.getNumSamples(); ++i) src.setSample(0, i, 0.05f * (float) std::sin(juce::MathConstants<double>::twoPi * 220.0 * i / sr));
+        for (int b = 0; b < beats; ++b) for (int i = 40; i < 90; ++i) src.setSample(0, (int) (b * 60.0 / from * sr) + i, 0.9f);
+        const auto out = BeatGrid::retime(src, beats, to / from);
+        const double beatLen = 60.0 / to * sr; double worst = 0; int found = 0;
+        for (int b = 0; b < beats; ++b)
+        {
+            const int lo = juce::jmax(0, (int) (b * beatLen) - 400); int first = -1;
+            for (int i = lo; i < lo + 1400 && i < out.getNumSamples() && first < 0; ++i) if (out.getSample(0, i) > 0.4f) first = i;
+            if (first >= 0) { ++found; worst = juce::jmax(worst, std::abs(first - (b * beatLen + 40))); }
+        }
+        int cross = 0; const int a0 = (int) (beatLen * 0.3), a1 = (int) (beatLen * 0.9);
+        for (int i = a0 + 1; i < a1; ++i) if (out.getSample(0, i - 1) <= 0 && out.getSample(0, i) > 0) ++cross;
+        const double hz = cross / ((a1 - a0) / sr);
+        check(std::abs(out.getNumSamples() - beats * beatLen) <= 1.0 && found == beats && worst < 0.003 * sr && std::abs(hz - 220) < 6
+                  && out.getRMSLevel(0, out.getNumSamples() - 2000, 2000) > 0.015f,
+              "75 -> " + juce::String(to) + ": beats within " + juce::String(worst / sr * 1000, 2) + " ms, pitch " + juce::String(hz, 0) + " Hz, no gap at the end");
+    }
+    { int d2 = 0; const double r1 = BeatGrid::foldedRate(70, 140, d2); check(r1 == 1.0 && d2 == 1, "a 70 loop in a 140 song plays at its own speed"); }
+
+    // ---- running with the song
+    {
+        Flip::Engine e; e.prepare(sr);
+        juce::AudioBuffer<float> clicks(2, (int) (32 * 0.8 * sr) + 20000); clicks.clear(); // 8 bars at 75, plus a tail
+        for (int b = 0; b < 32; ++b) for (int c = 0; c < 2; ++c) for (int i = 40; i < 90; ++i) clicks.setSample(c, (int) (b * 0.8 * sr) + i, b % 4 ? 0.5f : 0.9f);
+        e.setTransport(false, 90.0, 0.0);
+        e.loadFile(write("clicks 75bpm.wav", clicks), [&](bool, double) { d = true; }); wait(d);
+        check(std::abs((double) e.getLiveState()["lengthSeconds"] - 32 * 60.0 / 90.0) < 0.001, "loads at the song's 90 BPM, whole bars only");
+        e.setPlaying(true);
+        const auto run = [&](double startPpq, double seconds, bool playing, double bpm)
+        {
+            juce::AudioBuffer<float> all(2, (int) (seconds * sr)); all.clear();
+            for (int pos = 0; pos < all.getNumSamples(); pos += 256)
+            {
+                juce::AudioBuffer<float> blk(2, juce::jmin(256, all.getNumSamples() - pos)); blk.clear();
+                e.setTransport(playing, bpm, startPpq + pos / sr * bpm / 60.0);
+                e.renderPreview(blk);
+                for (int c = 0; c < 2; ++c) all.copyFrom(c, pos, blk, c, 0, blk.getNumSamples());
+            }
+            return all;
+        };
+        const auto worstBeat = [&](const juce::AudioBuffer<float>& a, double startPpq, double bpm)
+        {
+            const double len = 60.0 / bpm * sr; double w = 0;
+            for (double b = std::ceil(startPpq + 0.01); (b - startPpq) * len < a.getNumSamples() - 2000; b += 1.0)
+            {
+                const double want = (b - startPpq) * len + 40; int first = -1;
+                for (int i = juce::jmax(0, (int) want - 1500); i < want + 1500 && first < 0; ++i) if (a.getSample(0, i) > 0.2f) first = i;
+                w = juce::jmax(w, first < 0 ? 1.0e6 : std::abs(first - want));
+            }
+            return w / sr * 1000.0;
+        };
+        double w = worstBeat(run(29.5, 8.0, true, 90.0), 29.5, 90.0);
+        check(w < 3.0, "plays in time with the song, across the loop point: worst " + juce::String(w, 2) + " ms");
+        w = worstBeat(run(101.25, 3.0, true, 90.0), 101.25, 90.0);
+        check(w < 3.0, "jumping around the song stays in time");
+        check(run(0, 0.5, false, 90.0).getMagnitude(0, 24000) == 0.0f, "song stops: quiet");
+        check(worstBeat(run(8.0, 3.0, true, 90.0), 8.0, 90.0) < 3.0, "song starts again: back in time without pressing Play");
+        run(0, 0.01, true, 100.0);
+        for (int i = 0; i < 150; ++i) mm->runDispatchLoopUntil(10);
+        check(std::abs((double) e.getLiveState()["lengthSeconds"] - 32 * 60.0 / 100.0) < 0.001, "tempo change in the song is picked up by itself");
+        run(0, 0.01, true, 110.0);
+        for (int i = 0; i < 150; ++i) mm->runDispatchLoopUntil(10);
+        check(std::abs((double) e.getLiveState()["lengthSeconds"] - 32 * 60.0 / 55.0) < 0.001, "75 in a 110 song: half time is the smaller stretch");
+        w = worstBeat(run(4.0, 5.0, true, 110.0), 4.0, 55.0);
+        check(worstBeat(run(4.0, 5.0, true, 110.0), 4.0, 55.0) < 3.0, "half time still lands on the song's beats: worst " + juce::String(w, 2) + " ms");
+        e.setFollowSong(false, done); wait(d);
+        check(std::abs((double) e.getLiveState()["lengthSeconds"] - 25.6) < 0.001, "follow off: back to its own tempo");
+        e.setPlaying(true);
+        check(run(0, 1.0, true, 110.0).getMagnitude(0, 48000) > 0.3f, "follow off: Play just plays");
+        e.setPlaying(false);
+    }
+
+    // ---- slices: slice k is a constant (k + 1) / 100
+    {
+        SlicePlayer p; p.prepare(sr);
+        const int N = 16, L = 4800; juce::AudioBuffer<float> src(2, N * L);
+        for (int i = 0; i < N * L; ++i) for (int c = 0; c < 2; ++c) src.setSample(c, i, (float) (i / L + 1) / 100.0f);
+        juce::uint32 gen = 1;
+        const auto go = [&](std::vector<std::pair<int, juce::MidiMessage>> ev, int len = 2400)
+        {
+            juce::MidiBuffer m; for (auto& x : ev) m.addEvent(x.second, x.first);
+            juce::AudioBuffer<float> o(2, len); o.clear(); p.process(m, o, src, N, gen, 1.0f); return o;
+        };
+        const auto on = [](int n, int v = 127) { return juce::MidiMessage::noteOn(1, n, (juce::uint8) v); };
+        const auto is = [](float a, float b) { return std::abs(a - b) < 0.0006f; };
+        check(go({ { 0, on(36) } }).getMagnitude(0, 2400) == 0.0f, "slices: off until switched on");
+        p.trigger(4); check(is(go({}).getSample(0, 1500), 0.05f * (0.15f + 0.85f * 0.85f)), "slices: a click plays even when MIDI is off");
+        p.setEnabled(true); ++gen;
+        auto o = go({ { 700, on(38) } });
+        check(o.getMagnitude(0, 700) == 0.0f && is(o.getSample(1, 900), 0.03f), "slices: D1 is slice 3, on the exact sample");
+        o = go({ { 100, on(45) } });
+        check(is(o.getSample(0, 1000), 0.10f), "slices: a new hit cuts off the last one");
+        o = go({ { 0, juce::MidiMessage::noteOff(1, 45) } });
+        check(is(o.getSample(0, 1000), 0.10f), "slices: plays on after a quick pad hit");
+        p.setHoldToPlay(true); go({ { 0, on(40) } }); o = go({ { 0, juce::MidiMessage::noteOff(1, 40) } });
+        check(o.getSample(0, 600) == 0.0f, "slices: 'stop when I let go' stops"); p.setHoldToPlay(false);
+        o = go({ { 0, on(37) } }, 9600);
+        check(is(o.getSample(0, 4000), 0.02f) && o.getMagnitude(4810, 4000) == 0.0f, "slices: ends where the slice ends");
+        const float soft = go({ { 0, on(36, 20) } }).getSample(0, 1000); ++gen;
+        check(soft > 0.0f && soft < 0.005f, "slices: soft hits are quieter");
+        p.setMap(SlicePlayer::order); p.restartOrder(); bool seq = true;
+        for (int k = 0; k < 18; ++k) seq = seq && is(go({ { 0, on(k % 2 ? 38 : 100) } }).getSample(0, 1500), (float) (k % 16 + 1) / 100.0f);
+        check(seq, "slices: any hit plays the next one, then round again");
+        check(p.takes(on(127), N) && ! p.takes(juce::MidiMessage::controllerEvent(1, 1, 5), N), "slices: takes notes, leaves controllers alone");
+        p.setMap(SlicePlayer::keys); check(! p.takes(on(35), N) && ! p.takes(on(52), N) && p.takes(on(51), N), "slices: keys outside the slices stay free for the Rack");
+        juce::Random r(9); bool finite = true, bounded = true;
+        for (int k = 0; k < 400; ++k) { std::vector<std::pair<int, juce::MidiMessage>> ev; for (int j = r.nextInt(12); --j >= 0;) ev.push_back({ r.nextInt(64), r.nextBool() ? on(30 + r.nextInt(30), 1 + r.nextInt(127)) : juce::MidiMessage::noteOff(1, 30 + r.nextInt(30)) });
+            if (r.nextInt(20) == 0) ++gen; o = go(ev, 1 + r.nextInt(64)); for (int i = 0; i < o.getNumSamples(); ++i) { finite = finite && std::isfinite(o.getSample(0, i)); bounded = bounded && std::abs(o.getSample(0, i)) < 1.0f; } }
+        check(finite && bounded, "slices: 400 blocks of frantic playing, nothing blows up");
+    }
+    {
+        Flip::Engine e; e.prepare(sr);
+        e.loadFile(tmp.getChildFile("drums.wav"), [&](bool, double) { d = true; }); wait(d);
+        e.getSlices().setEnabled(true);
+        juce::MidiBuffer m; m.addEvent(juce::MidiMessage::noteOn(1, 36, (juce::uint8) 100), 5); m.addEvent(juce::MidiMessage::noteOn(1, 20, (juce::uint8) 100), 6); m.addEvent(juce::MidiMessage::controllerEvent(1, 64, 127), 7);
+        juce::AudioBuffer<float> b(2, 4096); b.clear(); e.processSlices(m, b);
+        check(b.getMagnitude(0, 4096) > 0.1f && m.getNumEvents() == 2, "engine: slice notes are played and not passed on, the rest is");
+    }
+
+    // ---- saving with the song
+    {
+        const auto audio = [&](Flip::Engine& e) { juce::File f; e.exportCurrent([&](juce::File x) { f = x; d = true; }); wait(d); juce::MemoryBlock mb; f.loadFileAsData(mb); f.deleteFile(); return mb; };
+        const auto roundTrip = [](const juce::ValueTree& t) { juce::MemoryOutputStream o; t.writeToStream(o); return juce::ValueTree::readFromData(o.getData(), o.getDataSize()); };
+        const auto src = tmp.getChildFile("song.wav"); tmp.getChildFile("drums.wav").copyFileTo(src);
+        Flip::Engine e; e.prepare(sr);
+        check(e.toState().isValid(), "save: nothing loaded is fine");
+        e.loadFile(src, [&](bool, double) { d = true; }); wait(d);
+        e.flip("roll", done); wait(d); e.setBarLocked(1, true, done); wait(d); e.flip("drift", done); wait(d);
+        e.heartCurrent(); e.turn("half", done); wait(d); e.reverse(done); wait(d); e.setPitchSemitones(-3, done); wait(d);
+        e.setFilter("lowpass", 1800, done); wait(d); e.getSlices().setEnabled(true); e.getSlices().setMap(SlicePlayer::order);
+        const auto saved = roundTrip(e.toState()); const auto before = audio(e);
+        { juce::MemoryOutputStream o; saved.writeToStream(o); check(o.getDataSize() < 4096, "save: small (" + juce::String((int) o.getDataSize()) + " bytes, no audio)"); }
+        Flip::Engine f; f.prepare(sr); f.fromState(saved, done);
+        check(roundTrip(f.toState()).isEquivalentTo(saved), "save: saving again before it has finished loading loses nothing");
+        wait(d);
+        check(audio(f) == before, "save: reopened song gives back the identical audio");
+        const auto st = f.getLiveState();
+        check((bool) st["sliceKeys"] && st["sliceMap"].toString() == "order" && (int) st["trayCount"] == 1 && (double) st["pitchSemitones"] == -3.0 && st["lockedBars"].size() == 1, "save: settings, hearts and kept bars come back");
+        e.loadFromTray(0, done); wait(d); f.loadFromTray(0, done); wait(d);
+        check(audio(e) == audio(f), "save: the hearted flip is identical too");
+        e.flip("space", done); wait(d); f.flip("space", done); wait(d);
+        check(audio(e) == audio(f), "save: the next flip carries on where it left off");
+        src.moveFileTo(tmp.getChildFile("elsewhere.wav"));
+        Flip::Engine g; g.prepare(sr); g.fromState(saved, done); wait(d);
+        check(g.getLiveState()["missingFile"].toString() == "song.wav" && g.toState().isEquivalentTo(saved), "save: file moved: says which one, and keeps the song's flip");
+        tmp.getChildFile("elsewhere.wav").moveFileTo(src);
+        Flip::Engine h; h.prepare(sr); h.fromState(g.toState(), done); wait(d);
+        check(audio(h) == before, "save: put the file back and it returns");
+        Flip::Engine z; z.prepare(sr); juce::ValueTree junk("FlipState"); junk.setProperty("file", "not/a/path", nullptr); junk.setProperty("stepsPerBeat", 999, nullptr);
+        z.fromState(junk, done); wait(d); check(z.getLiveState()["loadedFileName"].toString().isEmpty(), "save: junk is ignored safely");
+    }
     tmp.deleteRecursively();
 
     if (argc > 2)

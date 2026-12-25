@@ -64,6 +64,12 @@
 .fl-beat-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .fl-beat-controls.off { opacity: 0.4; }
 .fl-beat input[type="number"] { width: 64px; background: var(--panel-2, transparent); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 3px 6px; }
+.fl-slices { display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); gap: 5px; flex: 0 0 auto; }
+.fl-slices:empty { display: none; }
+.fl-slice { padding: 9px 0; font-size: 11px; color: var(--text-dim); background: transparent; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; touch-action: manipulation; }
+.fl-slice:hover { color: var(--text); }
+.fl-slice.last { border-color: var(--accent); color: var(--text); }
+
 .fl-bars { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; flex: 0 0 auto; }
 .fl-bars:empty { display: none; }
 .fl-bar-chip { min-width: 30px; padding: 4px 7px; font-size: 11.5px; color: var(--text-dim); background: transparent; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }

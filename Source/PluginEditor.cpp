@@ -1306,6 +1306,30 @@ juce::WebBrowserComponent::Options& GHSFXCompanionEditor::addFlipFunctions(juce:
             auto& flip = ghsProcessor.getFlip();
             flip.setStepsPerBeat(a.size() > 0 ? (int) a[0] : 2, [&flip, done] { done(flip.getLiveState()); });
         })
+        .withNativeFunction("flSetFollow", [this](Args a, Done done)
+        {
+            auto& flip = ghsProcessor.getFlip();
+            flip.setFollowSong(a.size() > 0 && (bool) a[0], [&flip, done] { done(flip.getLiveState()); });
+        })
+        .withNativeFunction("flSlice", [this](Args a, Done done)
+        {
+            ghsProcessor.getFlip().getSlices().trigger(a.size() > 0 ? (int) a[0] : -1);
+            done({});
+        })
+        .withNativeFunction("flSetSlices", [this](Args a, Done done)
+        {
+            auto& flip = ghsProcessor.getFlip();
+            if (a.size() > 0)
+            {
+                auto& s = flip.getSlices();
+                s.setEnabled(a[0].getProperty("keys", s.isEnabled()));
+                s.setMap(a[0].getProperty("map", s.getMap() == SlicePlayer::order ? "order" : "keys").toString() == "order"
+                             ? SlicePlayer::order : SlicePlayer::keys);
+                s.setHoldToPlay(a[0].getProperty("hold", s.getHoldToPlay()));
+                s.restartOrder();
+            }
+            done(flip.getLiveState());
+        })
         .withNativeFunction("flLockBar", [this](Args a, Done done)
         {
             auto& flip = ghsProcessor.getFlip();

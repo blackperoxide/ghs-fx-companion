@@ -340,11 +340,23 @@ void GHSFXCompanionProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     const int voiceTarget = voice.getTargetSlot();
 
     // Chords: pad presses, one-finger chords from the host MIDI, the loop audition.
-    double bpm = 0.0;
+    double bpm = 0.0, ppq = 0.0;
+    bool songPlaying = false;
     if (auto* playHead = getPlayHead())
         if (const auto position = playHead->getPosition())
+        {
             if (const auto hostBpm = position->getBpm())
                 bpm = *hostBpm;
+            // Without a position in the song there is nothing to line up with.
+            if (const auto hostPpq = position->getPpqPosition())
+            {
+                ppq = *hostPpq;
+                songPlaying = position->getIsPlaying();
+            }
+        }
+    flip.setTransport(songPlaying, bpm, ppq);
+    // Played slices go in ahead of the Rack, so your own plugins shape them.
+    flip.processSlices(midiMessages, buffer);
     for (auto& m : chordMidi)
         m.clear();
     chords.process(midiMessages, chordMidi.data(), maxChainSlots, buffer.getNumSamples(), bpm);
@@ -1064,13 +1076,17 @@ void GHSFXCompanionProcessor::applyChainStateValueTree(const juce::ValueTree& st
 void GHSFXCompanionProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     auto state = chainStateToValueTree();
+    // Saved with the song only, not in Rack presets: switching a chain mustn't swap your sample.
+    state.appendChild(flip.toState(), nullptr);
     juce::MemoryOutputStream stream(destData, true);
     state.writeToStream(stream);
 }
 
 void GHSFXCompanionProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
-    applyChainStateValueTree(juce::ValueTree::readFromData(data, (size_t) sizeInBytes));
+    const auto state = juce::ValueTree::readFromData(data, (size_t) sizeInBytes);
+    applyChainStateValueTree(state);
+    flip.fromState(state.getChildWithName("FlipState"));
 }
 
 juce::StringArray GHSFXCompanionProcessor::getChainPresetNames()

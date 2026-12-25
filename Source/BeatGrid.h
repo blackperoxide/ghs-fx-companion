@@ -66,4 +66,13 @@ namespace BeatGrid
                                    double sampleRate, juce::int64 seed,
                                    const juce::AudioBuffer<float>* previous = nullptr,
                                    const std::vector<int>& lockedBars = {});
+
+    /** Plays an on-grid loop at another tempo without changing its pitch. Each beat
+        is stretched on its own and placed exactly, so timing can't wander. `rate`
+        is new tempo / old tempo. Returns a loop of round(length / rate) samples. */
+    juce::AudioBuffer<float> retime(const juce::AudioBuffer<float>& loop, int numBeats, double rate);
+
+    /** newBpm / oldBpm with doublings taken out (a 70 loop in a 140 song plays at its
+        own speed), always within 0.71..1.42. `doublings` gets what was removed. */
+    double foldedRate(double oldBpm, double newBpm, int& doublings);
 }
