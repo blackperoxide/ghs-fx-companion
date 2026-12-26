@@ -21,8 +21,7 @@ follows a 110 song in half time, Play stays in place with the song, slice click 
   Grand Healing Studio). MIDI then arrives directly. As an insert on an empty audio track Logic never runs it.
 - iCloud "Optimize Storage" placeholders can't be read inside a plugin: `Source/CloudFile.*` downloads first.
 - Play twice failed to start on first use in Logic, then worked 6/6; cause unproven, guarded empty host blocks.
-NOT verified: save + reopen inside Logic, his real MIDI gear, how stretching sounds on a dense mix. Drum Gate
-does not show in Logic's plugin menu search on a mono track (not investigated). Next from the
+NOT verified: save + reopen inside Logic, his real MIDI gear, how stretching sounds on a dense mix. Next from the
 Reshape list: per-slice controls + swap, moving FX pads.
 
 ## Before that: Flip locks to the beat (branch `flip-beat-lock`, off `ghs-studio-drum-gate`, 2026-12-25)
@@ -50,7 +49,12 @@ only on Shawn's Mac) + `claude/focused-brown-sgios6` (GHS Drum Gate). Only confl
 by the same `./rebuild.sh`; it is not inside the Companion window. `feature/ace-*` is NOT merged.
 VERIFIED here (Linux, JUCE 8.0.4): full project builds (Companion VST3 + Standalone, scanner, Drum
 Gate VST3), all 4 Drum Gate ctest suites pass, Console 1 + Studio lattice node tests pass.
-NOT verified: macOS/AU build, auval, Logic, real drum audio.
+ON SHAWN'S MAC (2026-12-26): auval passes; in Logic it loads in mono, draws, gates "Pocket Kit.wav", the
+threshold drag works, and Replace fires one synth kick per hit. It was missing from Logic's menu only because
+Logic had stayed open since before the install: Logic scans plugins at launch, so restart it after installing.
+Init has Retrigger 0 (some hits open twice); most drum presets set it. Quiet drums (peak -16 dB) give low velocities.
+NOT verified: Align with several instances in Logic (this Mac hosts AUs in AUHostingServiceXPC_arrow, not in
+Logic's own process as DrumGate/README.md assumed), Hit Match, stereo, live mic'd drums.
 
 ## Flip > Find chords: audio to chords (branch `ghs-studio-full`, 2026-12-14)
 `Source/ChordDetect.*` (new, pure, no ML, nothing uploaded): FFT chromagram (~0.34 s window,

@@ -183,7 +183,8 @@ then found in closed form after the time shift. Corrections are saved with the s
 **Limits:** ±10 ms of difference between any mic and the reference (about 3.4 m). Mics further
 away are shown as out of range and left as they are. Instances find each other inside the
 DAW's process, so a host that runs each plugin in its own sandboxed process would show each
-instance alone. Logic runs AU v2 plugins like this one in-process.
+instance alone. On Apple silicon, Logic can host plugins in a separate shared helper process;
+Align with several instances has not been tried there yet.
 
 ## Building
 
