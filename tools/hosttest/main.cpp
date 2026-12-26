@@ -17,6 +17,12 @@ int main(int argc,char** argv){
   auto t=inner(*p); check(t.isValid()&&t.getChildWithName("FlipState").isValid(),"a Logic-style save now contains the Flip"); if(!t.isValid())return 1;
   auto f=t.getChildWithName("FlipState"); f.setProperty("file",wav.getFullPathName(),nullptr); f.setProperty("bpm",75.0,nullptr); f.setProperty("firstBeat",0.0,nullptr); f.setProperty("sliceKeys",true,nullptr); f.setProperty("sliceMap",1,nullptr);
   auto run=[&](AudioPluginInstance& q,double startPpq,int blocks,std::vector<int> notes={}){ AudioBuffer<float> all(2,blocks*bs); for(int b=0;b<blocks;++b){ AudioBuffer<float> a(jmax(2,q.getTotalNumInputChannels(),q.getTotalNumOutputChannels()),bs); a.clear(); MidiBuffer m; for(int n:notes) if(n==b*bs) m.addEvent(MidiMessage::noteOn(1,60,(uint8)110),0); head.ppq=startPpq+b*bs/sr*head.bpm/60; q.processBlock(a,m); for(int c=0;c<2;++c)all.copyFrom(c,b*bs,a,c,0,bs);} return all; };
+  if (argc > 2) // your own file instead, e.g. one that is only in iCloud
+  {
+    f.setProperty("file", String(argv[2]), nullptr); f.removeProperty("bpm", nullptr); run(*p,0,4); setInner(*p,t);
+    float peak=0; int waited=0; for(; waited<120000 && peak<0.01f; waited+=1000){ pump(1000); peak=run(*p,0,40,{0}).getMagnitude(0,40*bs); }
+    check(peak>=0.01f,"plays a slice of "+File(argv[2]).getFileName()+" after "+String(waited/1000)+" s"); p.reset(); wav.deleteFile(); return bad;
+  }
   run(*p,0,4); setInner(*p,t); pump(4000);
   auto quiet=run(*p,0,40); check(quiet.getMagnitude(0,quiet.getNumSamples())<1e-4f,"silent until a slice is played");
   auto a=run(*p,0,40,{10*bs}); check(a.getMagnitude(0,10*bs)<1e-4f&&a.getMagnitude(10*bs,30*bs)>0.05f,"MIDI note plays a slice out of the real plugin ("+String(a.getMagnitude(10*bs,30*bs),2)+")");

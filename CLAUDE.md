@@ -7,14 +7,22 @@
   tempo has held still ~250 ms, so it does not track a tempo ramp. Beyond ~1.41x it uses half/double time.
 - **Play slices with MIDI** (`Source/SlicePlayer.*`, off by default): C1 (note 36) up = slice 1 up, or "any
   hit plays the next slice". One slice at a time. Slices go in BEFORE the Rack; used notes are removed
-  from the MIDI. Logic does not send MIDI to an audio effect by default: use Rig > Instrument MIDI in.
+  from the MIDI. On an audio track use Rig > Instrument MIDI in.
 - **Saved with the song** (`FlipState`; not in Rack presets): stores the file path + the steps, not audio.
   Moved file = a line in the UI, settings kept. Hearts now bring back their own pitch and filter
   (before, loading one applied pitch twice).
 - With beat lock on, an unflipped file plays its whole bars only (intro silence/tail trimmed).
-VERIFIED (Linux, JUCE 8.0.4): `tools/beatgrid` 83/83; `tools/hosttest` runs the built VST3 in a small host
+VERIFIED (Linux, JUCE 8.0.4): `tools/beatgrid` 84/84; `tools/hosttest` runs the built VST3 in a small host
 (MIDI plays a slice on time, save, reopen); screen in Chromium with a mock bridge, desktop + phone.
-NOT verified: macOS/AU, Logic, real MIDI hardware, how stretching sounds on a dense mix. Next from the
+INSTALLED on Shawn's Mac 2026-12-26 from ~/ghs-flip-beat-lock (own clone; previous plugin kept in
+~/"GHS plugin backup 2026-12-26"). auval passes. In Logic, by hand: loads, UI draws, 75 BPM / 8 bars found,
+follows a 110 song in half time, Play stays in place with the song, slice click and MIDI notes play.
+- **In Logic, put GHS in the INSTRUMENT slot** of a software instrument track (AU MIDI-controlled Effects >
+  Grand Healing Studio). MIDI then arrives directly. As an insert on an empty audio track Logic never runs it.
+- iCloud "Optimize Storage" placeholders can't be read inside a plugin: `Source/CloudFile.*` downloads first.
+- Play twice failed to start on first use in Logic, then worked 6/6; cause unproven, guarded empty host blocks.
+NOT verified: save + reopen inside Logic, his real MIDI gear, how stretching sounds on a dense mix. Drum Gate
+does not show in Logic's plugin menu search on a mono track (not investigated). Next from the
 Reshape list: per-slice controls + swap, moving FX pads.
 
 ## Before that: Flip locks to the beat (branch `flip-beat-lock`, off `ghs-studio-drum-gate`, 2026-12-25)

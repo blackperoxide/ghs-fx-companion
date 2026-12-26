@@ -1,5 +1,5 @@
 # Loads the built VST3 in a tiny host: plays a slice by MIDI, saves, reopens. Linux: run under xvfb.
-#   cmake -S tools/hosttest -B build/hosttest -DJUCE_DIR_SRC=<JUCE 8.0.4>; HostTest "<path to>/GHS FX Companion.vst3"
+#   cmake -S tools/hosttest -B build/hosttest -DJUCE_DIR_SRC=<JUCE 8.0.4>; HostTest "<path to>/GHS FX Companion.vst3" [an audio file to load]
 cmake_minimum_required(VERSION 3.22)
 project(HostTest VERSION 1.0)
 set(CMAKE_CXX_STANDARD 17)
