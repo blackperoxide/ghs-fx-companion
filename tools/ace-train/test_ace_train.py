@@ -302,5 +302,62 @@ class Merge(Base):
         return p
 
 
+class PodCaptions(unittest.TestCase):
+    def test_label_resumes_skips_and_applies(self):
+        import tempfile
+        import apply_captions, label_pod
+        names = ["song - a.flac", "guitar - b.flac", "memo - c.flac"]
+        samples = [dict(filename=n, is_instrumental=n.startswith("guitar"), lyrics="x", bpm=90, keyscale="C major") for n in names]
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "labeled.json"
+            calls = []
+
+            def cap(path):
+                calls.append(path.name)
+                if path.name == names[2]:
+                    raise RuntimeError("bad clip")
+                return "Warm sound.", "soul"
+            self.assertEqual(label_pod.label(samples, Path(d), out, cap), (2, [names[2]]))
+            calls.clear()
+            label_pod.label(samples, Path(d), out, cap)
+            self.assertEqual(calls, [names[2]])  # finished clips are not paid for twice
+            r = apply_captions.apply({"samples": samples}, json.loads(out.read_text()), "Baritone voice")["samples"]
+        self.assertEqual(r[0]["caption"], "finished studio mix. Warm sound. Baritone voice.")
+        self.assertNotIn("Baritone", r[1]["caption"])
+        self.assertIn("voice memo", r[2]["caption"])
+        self.assertEqual((r[0]["bpm"], r[0]["lyrics"]), (90, "x"))
+
+    def test_label_time_limit(self):
+        import tempfile, itertools
+        import label_pod
+        t = itertools.count(0, 50)
+        with tempfile.TemporaryDirectory() as d:
+            n, _ = label_pod.label([dict(filename=str(i)) for i in range(9)], Path(d), Path(d) / "o.json",
+                                   lambda p: ("c", ""), stop_after=120, clock=lambda: next(t))
+        self.assertEqual(n, 2)
+
+
+class Pack(unittest.TestCase):
+    def test_lossless_and_tidy(self):
+        import tempfile
+        import pack
+        import soundfile as sf
+        with tempfile.TemporaryDirectory() as d:
+            ds, out = Path(d) / "ds", Path(d) / "out"
+            ds.mkdir()
+            x = (np.random.default_rng(1).integers(-9000, 9000, (4800, 2))).astype("int16")
+            for n in ("memo - v1.1.wav", "song - b.wav"):
+                sf.write(ds / n, x, 48000, subtype="PCM_16")
+            js = {"metadata": {}, "samples": [{"filename": "memo - v1.1.wav"}, {"filename": "song - b.wav"}]}
+            pack.pack(ds, js, None, out)
+            y, _ = sf.read(out / "dataset" / "memo - v1.1.flac", dtype="int16")
+            self.assertTrue((x == y).all())
+            js["samples"].pop()
+            pack.pack(ds, js, None, out)
+            self.assertEqual([f.name for f in (out / "dataset").iterdir()], ["memo - v1.1.flac"])
+            self.assertTrue((ds / "song - b.wav").exists())
+            self.assertEqual(json.loads((out / "dataset.json").read_text())["samples"][0]["filename"], "memo - v1.1.flac")
+
+
 if __name__ == "__main__":
     unittest.main()

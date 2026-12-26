@@ -101,17 +101,25 @@ uv run --with 'rich>=13.0.0' --with 'textual>=0.47.0' python train.py fixed \
 
 Time one epoch first. If it is hours, rent a GPU instead.
 
-### 10b. Train on a rented GPU (about $0.34–2.20 an hour)
+### 10b. Train on a rented GPU (captions included, so step 8 can be skipped)
 
-A community RTX 4090 (24 GB) is enough. Copy the data folder up without opening ports on the Mac:
-`tar -czf ace-data.tgz -C "$DATA" dataset dataset.json` then `runpodctl send ace-data.tgz`, and in
-the pod `runpodctl receive <code>` and unpack into `/workspace/ace-data`. Then:
+Labelling on a 32 GB Mac crashed it twice; the pod does it instead. Build the JSON without
+`--labeled` (step 9), then:
 
 ```bash
-bash train_pod.sh /workspace/ace-data dataset.json my-style     # MAX_HOURS=2.5 by default
+python3 pack.py --data "$DATA/dataset" --json "$DATA/dataset.json" --voice voice-profile.txt --out "$DATA/pack"
 ```
 
-Download `addon-my-style.tar.gz`, then **stop and delete the pod and its volume**: both bill while idle.
+Copy `pack` to the pod as `/workspace/ace-data`, prove it on three clips, then run it all:
+
+```bash
+DRY=1 bash /workspace/ace-data/train_pod.sh /workspace/ace-data dataset.json my-style
+nohup bash /workspace/ace-data/train_pod.sh /workspace/ace-data dataset.json my-style > /workspace/train.log 2>&1 &
+```
+
+24 GB (RTX 4090) should be enough. The script stops the pod by itself after `HARD_HOURS` (5).
+Prefer Secure Cloud for unreleased recordings: Community machines belong to private hosts.
+Download `addon-my-style.tar.gz`, then **delete the pod**: a stopped pod's disk still bills.
 
 ### 11. Use it
 

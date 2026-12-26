@@ -6,6 +6,9 @@
 #
 # Env overrides: ADAPTER=lora|lokr (default lora, the stable one), EPOCHS (60), SAVE_EVERY (10),
 # MAX_HOURS (2.5: training stops there; checkpoints so far are kept), ACE_REF (git ref, main).
+# HARD_HOURS (5: the pod is stopped by itself then, whatever is happening), LABEL_MINUTES (90),
+# DRY=1 (caption 3 clips, train 1 epoch on them, to prove it works before paying for the rest).
+# If <data>/dataset.json has no ACE-Step captions yet, they are made here first (label_pod.py).
 # Leaves <data>/addon-<name>.tar.gz to download. Then STOP AND DELETE THE POD and its volume:
 # an idle pod or volume keeps billing.
 set -euo pipefail
@@ -14,6 +17,8 @@ DATA=${1:?data folder}; JSON=${2:-dataset.json}; NAME=${3:-my-style}
 ADAPTER=${ADAPTER:-lora}; EPOCHS=${EPOCHS:-60}; SAVE_EVERY=${SAVE_EVERY:-10}
 MAX_HOURS=${MAX_HOURS:-2.5}; ACE_REF=${ACE_REF:-main}
 WORK=${WORK:-/workspace}
+HARD_HOURS=${HARD_HOURS:-5}; LABEL_MINUTES=${LABEL_MINUTES:-90}; DRY=${DRY:-0}
+HERE=$(cd "$(dirname "$0")" && pwd)
 DATA=$(cd "$DATA" && pwd)
 
 [[ -f "$DATA/$JSON" ]] || { echo "Missing $DATA/$JSON (merge_captions.py --relative output)"; exit 1; }
@@ -21,23 +26,56 @@ DATA=$(cd "$DATA" && pwd)
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader || { echo "No NVIDIA GPU visible"; exit 1; }
 df -h "$WORK" | tail -1
 
+# Money guard: stop this pod after HARD_HOURS even if this script, SSH or the Mac has died.
+if [[ -n "${RUNPOD_POD_ID:-}" && ! -f /tmp/ghs-guard ]]; then
+  touch /tmp/ghs-guard
+  nohup sh -c "sleep $(awk "BEGIN{print int($HARD_HOURS*3600)}"); runpodctl stop pod $RUNPOD_POD_ID || runpodctl pod stop $RUNPOD_POD_ID" >/tmp/ghs-guard.log 2>&1 &
+  command -v runpodctl >/dev/null && echo "== Money guard on: pod stops after $HARD_HOURS h" || echo "== WARNING: no runpodctl here, the pod can NOT stop itself"
+fi
+
 command -v uv >/dev/null || { curl -LsSf https://astral.sh/uv/install.sh | sh; export PATH="$HOME/.local/bin:$PATH"; }
 cd "$WORK"
 [[ -d ACE-Step-1.5 ]] || git clone --depth 1 --branch "$ACE_REF" https://github.com/ace-step/ACE-Step-1.5.git
 cd ACE-Step-1.5
 uv sync
+git rev-parse HEAD > "$DATA/ace-step-commit.txt"
 [[ -d checkpoints/acestep-v15-turbo ]] || uv run acestep-download
 SIDESTEP=(uv run --with 'rich>=13.0.0' --with 'textual>=0.47.0' python train.py fixed
-          --checkpoint-dir ./checkpoints --model-variant turbo)
+          --checkpoint-dir ./checkpoints --model-variant turbo --yes)
 
-TENSORS="$DATA/tensors"
+AUDIO="$DATA/dataset"; TAG=""
+if [[ $DRY == 1 ]]; then
+  TAG="-dry"; EPOCHS=1; SAVE_EVERY=1; AUDIO="$DATA/dataset-dry"; mkdir -p "$AUDIO"
+  python3 - "$DATA" "$JSON" <<'PY'
+import json, os, sys
+d, j = sys.argv[1:]
+js = json.load(open(f"{d}/{j}")); by = {}
+for s in js["samples"]: by.setdefault(s["filename"].split(" - ")[0], s)
+js["samples"] = [by[k] for k in ("song", "memo", "guitar") if k in by]
+json.dump(js, open(f"{d}/dry-{j}", "w"))
+for s in js["samples"]:
+    t = f"{d}/dataset-dry/{s['filename']}"
+    if not os.path.exists(t): os.link(f"{d}/dataset/{s['filename']}", t)
+PY
+  JSON="dry-$JSON"
+fi
+
+if [[ ! -f "$DATA/captioned$TAG.json" ]]; then
+  echo "== Captioning (at most $LABEL_MINUTES min)"
+  uv run python "$HERE/label_pod.py" --json "$DATA/$JSON" --audio "$AUDIO" --out "$DATA/labeled$TAG.json" --max-minutes "$LABEL_MINUTES"
+  python3 "$HERE/apply_captions.py" --json "$DATA/$JSON" --labeled "$DATA/labeled$TAG.json" \
+      --voice "$DATA/voice-profile.txt" --out "$DATA/captioned$TAG.json"
+fi
+JSON="captioned$TAG.json"
+
+TENSORS="$DATA/tensors$TAG"
 if [[ -z $(ls -A "$TENSORS" 2>/dev/null) ]]; then
-  echo "== Preprocessing $(ls "$DATA/dataset"/*.wav | wc -l) clips"
-  "${SIDESTEP[@]}" --preprocess --audio-dir "$DATA/dataset" --dataset-json "$DATA/$JSON" \
+  echo "== Preprocessing $(ls "$AUDIO" | wc -l) clips"
+  "${SIDESTEP[@]}" --preprocess --audio-dir "$AUDIO" --dataset-json "$DATA/$JSON" \
       --tensor-output "$TENSORS"
 fi
 
-OUT="$DATA/output/$NAME"
+NAME="$NAME$TAG"; OUT="$DATA/output/$NAME"
 echo "== Training $ADAPTER for $EPOCHS epochs (stops after ${MAX_HOURS} h at most), checkpoint every $SAVE_EVERY"
 start=$(date +%s)
 set +e
@@ -48,6 +86,7 @@ set -e
 echo "== Training ended with status $status after $(( ($(date +%s) - start) / 60 )) min"
 [[ $status -eq 124 ]] && echo "Stopped at the time limit; the newest checkpoint is in $OUT"
 
+[[ $status -eq 0 || $status -eq 124 ]] || exit "$status"
 tar -czf "$DATA/addon-$NAME.tar.gz" -C "$DATA/output" "$NAME"
 ls -lh "$DATA/addon-$NAME.tar.gz"
 cat <<TXT
