@@ -1,4 +1,5 @@
 #include "FlipEngine.h"
+#include "CloudFile.h"
 #include "ChordDetect.h"
 #include "RiffHouseEngine.h"
 #include <juce_dsp/juce_dsp.h>
@@ -118,6 +119,14 @@ void Engine::prepare(double sr) noexcept
 
 bool Engine::readOriginal(const juce::File& file)
 {
+    if (CloudFile::isPlaceholder(file))
+    {
+        { const juce::ScopedLock l(metaLock); fetchingFile = file.getFileName(); }
+        const bool here = CloudFile::fetch(file);
+        { const juce::ScopedLock l(metaLock); fetchingFile.clear(); }
+        if (! here) return false;
+    }
+
     std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(file));
     if (reader == nullptr || reader->lengthInSamples <= 0) return false;
 
@@ -710,6 +719,7 @@ void Engine::renderPreview(juce::AudioBuffer<float>& buffer) noexcept
     if (!lock.isLocked() || current.getNumSamples() == 0) return;
 
     const int n = buffer.getNumSamples(), length = current.getNumSamples();
+    if (n <= 0) return; // a host may render an empty block; that is not the end of the sample
     const float g = gain.load();
     const auto add = [&](int at, juce::int64 from, int count)
     {
@@ -859,6 +869,7 @@ juce::var Engine::getLiveState()
         o->setProperty("lockedBars", locked);
         o->setProperty("followSong", followSong);
         o->setProperty("missingFile", missingFile);
+        o->setProperty("fetchingFile", fetchingFile);
     }
     o->setProperty("playing", playing.load());
     o->setProperty("songBpm", hostBpm.load());

@@ -77,6 +77,9 @@ target_sources(GHSFXCompanion PRIVATE
     Source/MidiLink.cpp
     Source/RemoteServer.cpp
 )
+if(APPLE)
+    target_sources(GHSFXCompanion PRIVATE Source/CloudFile.mm)
+endif()
 
 # plugin_database.json: the same categorized real-plugin database the
 # ghs-fx-chain-builder website uses (lib/data/plugin-database.json there).

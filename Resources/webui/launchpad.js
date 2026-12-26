@@ -1231,7 +1231,7 @@
       document.getElementById("flPitchLabel").textContent = Math.round(live.pitchSemitones || 0) + " st";
     if (live.filterCutoffHz && document.activeElement !== document.getElementById("flFilterCutoff"))
       document.getElementById("flFilterLabel").textContent = Math.round(live.filterCutoffHz) + " Hz";
-    document.getElementById("flFileName").textContent = live.loadedFileName
+    document.getElementById("flFileName").textContent = live.fetchingFile ? "Getting \"" + live.fetchingFile + "\" from iCloud..." : live.loadedFileName
       || (live.missingFile ? "Can't find \"" + live.missingFile + "\". Put it back where it was, or load it again." : "No file loaded");
     document.getElementById("flPosition").textContent =
       fmtTime(live.positionSeconds || 0) + " / " + fmtTime(live.lengthSeconds || 0);

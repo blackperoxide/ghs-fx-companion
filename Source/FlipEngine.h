@@ -103,6 +103,7 @@ namespace Flip
         /** What a song needs to get this flip back: the file's location and the steps
             that made the result - no audio. If the file has moved, the state is kept
             as it was (and getLiveState has "missingFile"), so re-saving loses nothing. */
+        juce::String fetchingFile; // being downloaded from iCloud right now
         juce::ValueTree toState() const;
         void fromState(const juce::ValueTree& state, std::function<void()> onDone = nullptr);
 

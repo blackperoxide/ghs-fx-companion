@@ -228,6 +228,8 @@ int main(int argc, char** argv)
         e.setFollowSong(false, done); wait(d);
         check(std::abs((double) e.getLiveState()["lengthSeconds"] - 25.6) < 0.001, "follow off: back to its own tempo");
         e.setPlaying(true);
+        { juce::AudioBuffer<float> none(2, 0); e.renderPreview(none); }
+        check((bool) e.getLiveState()["playing"], "an empty block from the host doesn't stop playback");
         check(run(0, 1.0, true, 110.0).getMagnitude(0, 48000) > 0.3f, "follow off: Play just plays");
         e.setPlaying(false);
     }

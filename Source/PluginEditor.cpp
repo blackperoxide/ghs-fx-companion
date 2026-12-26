@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "CloudFile.h"
 #include "PluginScanning.h"
 #include "PluginDatabase.h"
 #include "StudioEngine.h"
@@ -1365,11 +1366,13 @@ void GHSFXCompanionEditor::handleFlLoadFile(juce::WebBrowserComponent::NativeFun
                 return;
             }
 
-            ghsProcessor.getFlip().loadFile(file, [this, completion, fileName = file.getFileName()](bool ok, double lengthSeconds)
+            ghsProcessor.getFlip().loadFile(file, [this, completion, file, fileName = file.getFileName()](bool ok, double lengthSeconds)
             {
                 if (!ok)
                 {
-                    emitToast("Couldn't read \"" + fileName + "\" as audio.", "error");
+                    const bool stillInCloud = CloudFile::isPlaceholder(file);
+                    emitToast(stillInCloud ? "\"" + fileName + "\" is only in iCloud and didn't download. Check the internet, then try again."
+                                           : "Couldn't read \"" + fileName + "\" as audio.", "error");
                     completion({});
                     return;
                 }
