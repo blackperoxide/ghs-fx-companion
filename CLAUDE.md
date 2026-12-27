@@ -1,6 +1,19 @@
 # Handoff: GHS FX Companion
 
-## Newest work: ACE-Step style add-on (branch `feature/ace-style-addon`, off `feature/ace-producer-desk`, 2026-12-17)
+## Newest work: add-on trained and heard on the Mac (branch `feature/ace-style-addon`, 2026-12-26)
+- Trained on RunPod (Secure RTX 4090): 273 of his clips, 60 epochs, 108 min, loss 1.01 -> ~0.69, flat after about epoch 30.
+  Whole session cost about $3.10; pod deleted. Per clip ~1.6 s an epoch, captions ~8 s a clip.
+- On the Mac: `Style Add-ons/Shawn style` (epoch 60) and `Shawn style (halfway, lighter)` (epoch 30). All checkpoints,
+  captions and logs: Seagate `AI/trained-addons/shawn-style 2026-12-26`. Private: never publish or upload them.
+- `tools/ace-studio/ghs_ace_api.py` (copied to Seagate `AI/`, started by `Start ACE-Step API.command`; old one kept as
+  `.before-addon-fix.txt`): stock ACE-Step says "LoRA enabled" on a Mac but its MLX decoder never gets the add-on, and
+  its loader's 6 GB backup got the server killed. The launcher blends the LoRA into MLX itself. Re-copy it after edits.
+- Pod lessons are in train_pod.sh: ffmpeg needed, runs must live inside the ACE-Step folder, the trainer exits 0 on failure.
+VERIFIED: launcher vs PEFT on a tiny model on the Mac (on/off/strength/unload); 5 real 30 s takes, same seed with and
+without; files are valid and differ. NOT verified: how much it sounds like him (his ears), the ACE Studio window with a
+real add-on, LoKr through the launcher. Known weak spot: auto-captions (some memos called piano/synth, a vocal "French").
+
+## Before that: ACE-Step style add-on (branch `feature/ace-style-addon`, off `feature/ace-producer-desk`, 2026-12-17)
 Goal in Shawn's words: make ACE-Step his "private Suno" that has studied *him*. Two parts:
 - `tools/ace-studio`: Style add-on picker (LoRA dirs with adapter_config.json or LoKr dirs with
   lokr_weights.safetensors under ~/Music/GHS/Studio/Style Add-ons, 4 levels, symlinks followed).
