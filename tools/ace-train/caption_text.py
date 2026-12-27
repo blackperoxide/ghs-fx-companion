@@ -27,9 +27,11 @@ def sentences_within(text, limit):
 
 # The auto-captioner sometimes hears things that aren't there (a sung phone memo as "an
 # instrumental piano piece"). We know what each clip is, so sentences that contradict it go.
-_DRUMS = r"drum|percussion|kick|snare|hi-hat|cymbal|beat\b|808"
-_KEYS = r"piano|synth|organ|keyboard|pad\b|pads\b|strings|violin|cello|orchestra|brass|sax|flute|harp|bell"
-_VOICE = r"vocal|voice|sing|sung|rap\b|rapper|choir|lyric"
+# Whole words only: "sharp" is not a harp, "organic" is not an organ, "increasing" is not singing.
+_DRUMS = r"\b(drum\w*|percussi\w+|kicks?|snares?|hi-hats?|cymbals?|beats?|808s?)\b"
+_KEYS = (r"\b(pianos?|synth\w*|organs?|keyboards?|pads?|string section|violins?|cellos?|orchestra\w*|"
+         r"brass|sax\w*|flutes?|harps?|bells?)\b")
+_VOICE = r"\b(vocal\w*|voices?|sing|sings|singer\w*|singing|sung|raps?|rapper\w*|rapping|choirs?|lyrics?)\b"
 CONTRADICTS = {
     "guitar": re.compile(rf"{_DRUMS}|{_KEYS}|{_VOICE}", re.I),
     "bass": re.compile(rf"{_DRUMS}|{_KEYS}|{_VOICE}", re.I),
