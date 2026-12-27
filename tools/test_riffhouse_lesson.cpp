@@ -47,6 +47,7 @@ int main(int argc, char** argv)
     auto rows = juce::JSON::parse("[[1.0,0.5,57,2,0,0],[2.0,0.5,60,2,0,0]]");
     for (double rate : { 1.0, 0.5 })
     {
+        e.setTransport(false, 0, 1); run(1.0); // let the last pass fade
         load("stems", rate); e.setGuideNotes(rows); e.setMix(0, 0, 1); e.setGuideTone(.2f, .8f, 0); e.setTransport(true, 0, 1); x = run(2.6 / rate);
         const auto n1 = 1.0 / rate, n2 = 2.0 / rate; double at = 0; for (size_t i = 0; i < x.size() && at == 0; ++i) if (std::abs(x[i]) > .004f) at = (double) i / 48000;
         check(rate == 1 ? "guide plays on time" : "guide plays on time at half speed", std::abs(at - n1) < .006, juce::String(at, 4) + " wanted " + juce::String(n1));
