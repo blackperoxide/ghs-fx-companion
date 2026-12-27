@@ -174,7 +174,16 @@
       dynamicDifficulty: false,
       hearPart: true,
       view: "neck", // "neck" (guitar highway: strings + frets) or "lanes" (pitch lanes, for keys/voice)
+      hands: true,  // fretting + picking hand (neck view)
+      stage: true,  // venue + guitarist behind the notes
     },
+    plan: null,       // RHCoach plan for the loaded chart (fingers, hand, strokes)
+    marks: new Map(), // chart note -> 0 miss / 1 hit / 2 perfect, for this run
+    runFrom: 0,       // where this run started; earlier notes aren't judged
+    lastPos: 0,
+    assisted: false,  // wait mode or thinned notes were used: practice, not a best
+    wantPlay: false,
+    stats: RHCoach.blankStats(),
     loop: { a: null, b: null, active: false },
     session: null,
     waitingForNote: null,
@@ -259,8 +268,11 @@
           <label><input type="checkbox" id="rhWaitMode" /> Wait mode</label>
           <label><input type="checkbox" id="rhMemoryMode" /> Memory mode</label>
           <label><input type="checkbox" id="rhDynDiff" /> Dynamic difficulty</label>
+          <label><input type="checkbox" id="rhHands" /> Show hands</label>
+          <label><input type="checkbox" id="rhStageOn" /> Show stage</label>
           <label>View <select id="rhView" class="select">
             <option value="neck">Guitar neck</option>
+            <option value="3d">3D guitar</option>
             <option value="lanes">Pitch lanes (keys / voice)</option>
           </select></label>
         </div>
@@ -272,7 +284,11 @@
         </div>
         <div class="rh-stage">
           <canvas id="rhCanvas"></canvas>
+          <div id="rhCams" class="rh-cams" hidden>
+            <button data-cam="full" class="on">Whole guitar</button><button data-cam="neck">Fretting hand</button><button data-cam="pick">Picking hand</button><button data-cam="player">Player's eyes</button>
+          </div>
           <div id="rhBurst" class="rh-burst"></div>
+          <div id="rhResults" class="rh-results" hidden></div>
         </div>
         <div class="rh-play-fret">
           <div id="rhPlayWhere" class="rh-play-where">Next note's place on the neck shows here.</div>
@@ -288,6 +304,7 @@
           <button id="rhRevealInbox" class="btn btn-ghost small">Reveal Inbox</button>
           <button id="rhRefreshCharts" class="btn btn-ghost small">Refresh</button>
         </div>
+        <div id="rhCareer" class="rh-career"></div>
         <p class="rh-section-title">Charts</p>
         <div id="rhChartList" class="rh-chart-list"><div class="rh-empty">No charts yet. Import a song or capture an idea to get started.</div></div>
       </section>
@@ -481,7 +498,12 @@
     const hitY = h * 0.84;
     let hi; // pitch-lanes view only
 
-    drawStageBackground(ctx, w, h, hitY, pos);
+    trackRun(pos);
+    if (RH.plan && RH.planTuning !== currentTuning().join(",")) rebuildPlan();
+    const three = RH.settings.view === "3d" && window.RH3D && RH3D.ready;
+    if (three) draw3D(ctx, w, h, pos);
+    else if (RH.settings.stage) drawPerformer(ctx, w, h, pos);
+    else drawStageBackground(ctx, w, h, hitY, pos);
 
     if (RH.settings.view === "lanes") {
       ctx.strokeStyle = "rgba(255,255,255,0.18)";
@@ -499,12 +521,13 @@
 
     const notes = activeNotesForDensity();
     const memoryCutoff = RH.settings.memoryMode ? 0.6 : LOOKAHEAD_SEC;
-    const neck = RH.settings.view !== "lanes";
+    const neck = !three && RH.settings.view !== "lanes";
     const tuning = currentTuning();
     let geo = null, lo = 0, span = 1;
-    if (neck) {
+    if (three) { /* drawn above */ } else if (neck) {
       geo = neckGeometry(w, h, notes, pos);
       drawNeckFloor(ctx, geo, notes, pos);
+      if (RH.settings.hands && RH.plan) RHStage.drawFrettingHand(ctx, geo, RHCoach.handAt(RH.plan, pos), window.devicePixelRatio || 1);
     } else {
       [lo, hi] = chartNoteRange();
       span = Math.max(1, hi - lo);
@@ -512,11 +535,11 @@
     }
 
     // A chord is one strum: hitting (or missing) one of its notes settles the whole chord.
-    const settleChord = (i) => {
+    const settleChord = (i, mark) => {
       const c = notes[i].length >= 7 ? notes[i][6] : -1;
       if (c < 0) return;
       for (let j = Math.max(0, i - 8); j < Math.min(notes.length, i + 9); j++)
-        if (j !== i && notes[j].length >= 7 && notes[j][6] === c) RH.session.judged.add(j);
+        if (j !== i && notes[j].length >= 7 && notes[j][6] === c) { RH.session.judged.add(j); RH.marks.set(notes[j], mark); }
     };
     const chordLabelled = new Set();
 
@@ -524,16 +547,17 @@
     for (let i = 0; i < notes.length; i++) {
       const [t, dur, midi] = notes[i];
       const dt = t - pos;
+      if (t < RH.runFrom - 0.05 || RH.jump) continue; // before the part being practised, or mid-jump
       if (dt < -MISS_WINDOW || dt > LOOKAHEAD_SEC) {
-        if (dt < -MISS_WINDOW && !RH.session.judged.has(i)) { judgeMiss(i); settleChord(i); }
+        if (dt < -MISS_WINDOW && !RH.session.judged.has(i)) { judgeMiss(i); RH.marks.set(notes[i], 0); settleChord(i, 0); }
         continue;
       }
       if (dt > memoryCutoff) continue;
       const judged = RH.session.judged.has(i);
       if (!judged && (nextUp === null || dt < nextUp.dt)) nextUp = { dt, midi, note: notes[i] };
 
-      let hitX;
-      if (neck) {
+      let hitX = null;
+      if (three) { /* the tab strip shows it */ } else if (neck) {
         hitX = drawNeckNote(ctx, geo, notePosition(notes[i], tuning), dt, dur, judged, notes[i], chordLabelled);
       } else {
         const y = hitY - dt / LOOKAHEAD_SEC * hitY;
@@ -559,7 +583,8 @@
         const chordMatch = c >= 0 && notes.some((n, j) => Math.abs(j - i) <= 8 && n[6] === c && noteMatches(n[2]));
         if (noteMatches(midi) || chordMatch) {
           const perfect = judgeHit(i, Math.abs(dt));
-          settleChord(i);
+          RH.marks.set(notes[i], perfect ? 2 : 1);
+          settleChord(i, perfect ? 2 : 1);
           if (hitX) spawnHitParticles(hitX.x, hitX.y, perfect);
         }
       }
@@ -567,16 +592,233 @@
 
     if (neck) drawNeckLanding(ctx, geo, nextUp, tuning);
     drawSection(ctx, pos);
-    drawNextNoteReadout(ctx, w, nextUp);
+    if (three) drawMoveReadout(ctx, w, pos); else drawNextNoteReadout(ctx, w, nextUp);
     updatePlayFretboard(nextUp);
-    if (neck) drawNeckLive(ctx, geo, tuning); else drawLiveMarker(ctx, w, hitY);
+    if (neck) drawNeckLive(ctx, geo, tuning); else if (!three) drawLiveMarker(ctx, w, hitY);
+    if (neck && RH.settings.hands && RH.plan) drawPickInset(ctx, w, h, pos, tuning);
     updateParticles(ctx);
     drawMissFlash(ctx, w, h);
     updateHud();
 
-    if (RH.loop.active && RH.loop.b != null && pos >= RH.loop.b) {
-      callNative("rhTransport", true, RH.loop.a || 0, 1.0);
+    if (RH.loop.active && RH.loop.b != null && RH.live.playing && pos >= RH.loop.b) {
+      if (!RH.loop.jumping) { RH.loop.jumping = true; saveRun(); callNative("rhTransport", true, RH.loop.a || 0, 1.0); }
+    } else {
+      RH.loop.jumping = false;
+      checkSongEnd(pos);
     }
+  }
+
+  /* ---------------- runs, results and saved bests ----------------
+     Logic lives in rh-coach.js. A run starts at the top of the song or at the
+     start of a loop; going back re-opens the notes ahead so they can be hit
+     again (loops used to go quiet after the first pass). */
+
+  function startRun(from, keepScore) {
+    RH.runFrom = from;
+    RH.marks = new Map();
+    RH.assisted = false;
+    if (keepScore && RH.session) { RH.session.judged.clear(); return; } // looping: the streak carries on
+    RH.session = Object.assign(newSession(), { density: RH.session ? RH.session.density : 1 });
+    RH.fx.comboMilestone = 0;
+  }
+
+  function trackRun(pos) {
+    // After asking the engine to jump, a few old positions still arrive: wait for the new one.
+    if (RH.jump) {
+      if (Math.abs(pos - RH.jump.to) < 0.8 || performance.now() > RH.jump.until) { RH.jump = null; RH.lastPos = pos; }
+      return;
+    }
+    if (RH.chart && RH.waitingForNote == null && pos < RH.lastPos - 0.3) startRun(Math.max(0, pos), RH.loop.active);
+    RH.lastPos = pos;
+    if (RH.live.playing && (RH.settings.waitMode || (RH.settings.dynamicDifficulty && RH.session.density < 1))) RH.assisted = true;
+  }
+
+  function currentSummary() {
+    return RHCoach.summarize({ chart: RH.chart, marks: RH.marks, rate: RH.settings.rate, fromTop: RH.runFrom < 0.5,
+      score: RH.session.score, maxCombo: RH.session.maxCombo });
+  }
+
+  /** Folds what was just played into the bests (sections count even mid-song). */
+  function saveRun() {
+    if (!RH.chart || !RH.chart.id || !RH.marks.size) return null;
+    const sum = currentSummary();
+    const before = RHCoach.venueFor(RHCoach.totalStars(RH.stats));
+    const change = RHCoach.record(RH.stats, RH.chart.id, RH.chart.title || "Untitled", sum, { assisted: RH.assisted });
+    const after = RHCoach.venueFor(RHCoach.totalStars(RH.stats));
+    const text = JSON.stringify(RH.stats);
+    try { localStorage.setItem("rhStats", text); } catch (e) { /* private mode: the plugin file still has it */ }
+    callNative("rhStatsSave", text);
+    return { sum, change, venue: after, moved: after.index > before.index };
+  }
+
+  async function loadStats() {
+    let raw = await callNative("rhStatsLoad");
+    if (!raw) { try { raw = localStorage.getItem("rhStats"); } catch (e) { raw = null; } }
+    RH.stats = RHCoach.readStats(raw || "");
+    renderCareer();
+  }
+
+  function checkSongEnd(pos) {
+    if (!RH.chart || !RH.wantPlay || RH.loop.active || RH.waitingForNote != null || !RH.chart.notes.length) return;
+    if (RH.jump) return;
+    const last = RH.chart.lastNoteEnd, now = performance.now();
+    if (RH.live.playing) RH.stoppedAt = 0; else if (!RH.stoppedAt) RH.stoppedAt = now;
+    const stopped = RH.stoppedAt && now - RH.stoppedAt > 700; // the engine stops itself when the audio runs out
+    if (pos < last + 0.6 && !stopped) return;
+    if (pos < last * 0.9) { setPlaying(false); return; } // stopped early for another reason: no results
+    // Anything the audio cut off before it could be judged counts as missed.
+    RH.chart.notes.forEach((n) => { if (n[0] >= RH.runFrom && !RH.marks.has(n)) RH.marks.set(n, 0); });
+    setPlaying(false);
+    const res = saveRun();
+    RH.jump = { to: 0, until: performance.now() + 1500 };
+    callNative("rhTransport", false, 0, 1.0);
+    if (res) showResults(res);
+    startRun(0);
+  }
+
+  const starText = (n) => "\u2605".repeat(n) + "\u2606".repeat(5 - n);
+  const pct = (v) => Math.round(v * 100) + "%";
+
+  function showResults(res) {
+    const el = document.getElementById("rhResults"), { sum, change, venue, moved } = res;
+    const best = (RH.stats.songs[RH.chart.id] || {}).best;
+    const head = moved ? "New venue: " + venue.venue.name : change.newBest ? "New best" : RH.assisted ? "Good practice" : sum.accuracy >= 0.7 ? "Nice run" : "Run finished";
+    const speed = sum.rate < 0.95 ? " at " + sum.rate.toFixed(2) + "x speed" : "";
+    el.innerHTML = `
+      <div class="rh-res-card" role="dialog" aria-label="Results">
+        <h3>${escapeHtml(head)}</h3>
+        <div class="rh-res-stars" aria-label="${sum.stars} of 5 stars">${starText(sum.stars)}</div>
+        <div class="rh-res-nums"><span><b>${pct(sum.accuracy)}</b> hit${speed}</span><span><b>${sum.maxCombo}</b> best streak</span><span><b>${sum.score.toLocaleString()}</b> points</span></div>
+        <div class="rh-res-sections">${sum.sections.map((s) => `<div class="${sum.weakest && s.start === sum.weakest.start ? "weak" : ""}"><span>${escapeHtml(s.name)}</span><i><b style="width:${s.done ? Math.round(s.accuracy * 100) : 0}%"></b></i><em>${s.done ? pct(s.accuracy) : "not played"}</em></div>`).join("")}</div>
+        <p>${RH.assisted ? "Wait mode and dynamic difficulty runs are practice, so they don't change your best." : best && !change.newBest ? "Your best: " + starText(best.stars) + " " + pct(best.accuracy) + (best.rate < 0.95 ? " at " + best.rate.toFixed(2) + "x" : "") : venue.next ? venue.toNext + (venue.toNext === 1 ? " star" : " stars") + " to " + escapeHtml(venue.next.name) : "Top venue reached"}</p>
+        <div class="rh-res-actions">
+          ${sum.weakest ? `<button id="rhResPractise" class="btn btn-record">Practice ${escapeHtml(sum.weakest.name)} slowly</button>` : ""}
+          <button id="rhResAgain" class="btn btn-ghost">Play again</button>
+          <button id="rhResClose" class="btn btn-ghost">Close</button>
+        </div>
+      </div>`;
+    el.hidden = false;
+    const close = () => { el.hidden = true; };
+    document.getElementById("rhResClose").addEventListener("click", close);
+    document.getElementById("rhResAgain").addEventListener("click", () => { close(); setLoop(null, null); startRun(0); setPlaying(true, 0); });
+    if (sum.weakest) document.getElementById("rhResPractise").addEventListener("click", () => { close(); practise(sum.weakest); });
+    el.querySelector("button").focus({ preventScroll: true });
+  }
+
+  /** Loop one section at 0.75x, with a little run-up. */
+  function practise(section) {
+    const a = Math.max(0, section.start - 0.6), b = section.end + 0.25;
+    const rate = document.getElementById("rhRate");
+    rate.value = "0.75"; rate.dispatchEvent(new Event("input"));
+    setLoop(a, b);
+    startRun(a);
+    setPlaying(true, a);
+    showToast("Looping " + section.name + " at 0.75x. Raise the rate when it feels easy.", "success");
+  }
+
+  function setLoop(a, b) {
+    RH.loop.a = a; RH.loop.b = b; RH.loop.active = a != null && b != null;
+    document.getElementById("rhLoopToggle").textContent = "Loop: " + (RH.loop.active ? "on" : "off");
+  }
+
+  function setPlaying(on, from) {
+    RH.wantPlay = on;
+    document.getElementById("rhPlayBtn").textContent = on ? "Pause" : "Play";
+    RH.stoppedAt = 0;
+    if (on && from != null) RH.jump = { to: from, until: performance.now() + 1500 };
+    if (on) { document.getElementById("rhResults").hidden = true; callNative("rhTransport", true, from != null ? from : RH.live ? RH.live.pos : 0, 1.0); }
+  }
+
+  function renderCareer() {
+    const el = document.getElementById("rhCareer");
+    if (!el) return;
+    const total = RHCoach.totalStars(RH.stats), v = RHCoach.venueFor(total);
+    const from = v.venue.stars, to = v.next ? v.next.stars : total || 1;
+    el.innerHTML = `<div><b>${escapeHtml(v.venue.name)}</b><span>${total} ${total === 1 ? "star" : "stars"}</span></div>
+      <i><b style="width:${v.next ? Math.round((total - from) / (to - from) * 100) : 100}%"></b></i>
+      <span>${v.next ? v.toNext + (v.toNext === 1 ? " more star" : " more stars") + " to play the " + escapeHtml(v.next.name.toLowerCase()) : "You're headlining the biggest stage"}</span>`;
+  }
+
+  /* ---------------- performer + hands (drawing is in rh-stage.js) ---------------- */
+
+  function drawPerformer(ctx, w, h, pos) {
+    const venue = RHCoach.venueFor(RHCoach.totalStars(RH.stats)).venue.id;
+    const beatLen = 60 / (RH.chart && RH.chart.bpm > 30 ? RH.chart.bpm : 100);
+    const clock = RH.chart ? pos : performance.now() / 1000;
+    const moving = !RH.chart || RH.live.playing;
+    const beat = moving ? ((clock / beatLen) % 1 + 1) % 1 : 0.5;
+    const ses = RH.session, rock = ses ? ses.rock : 50, star = !!(ses && ses.starActive);
+    RHStage.drawVenue(ctx, w, h, { venue, beat, time: clock, rock, star });
+    // Keep the notes readable: darken the middle where they travel.
+    const g = ctx.createLinearGradient(w * 0.2, 0, w * 0.8, 0);
+    g.addColorStop(0, "rgba(10,8,12,0)"); g.addColorStop(0.35, "rgba(10,8,12,0.6)"); g.addColorStop(0.65, "rgba(10,8,12,0.6)"); g.addColorStop(1, "rgba(10,8,12,0)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h * 0.66);
+    let strum = 0, up = false, reach = 0.3;
+    if (RH.plan && RH.plan.length) {
+      const hand = RHCoach.handAt(RH.plan, pos), m = hand.current;
+      if (m && m.stroke) { strum = clamp((pos - m.t) / 0.12, 0, 1); up = m.stroke === "U"; }
+      reach = clamp(hand.hand / 15, 0, 1);
+    }
+    const size = Math.min(h * 0.5, w * 0.3);
+    RHStage.drawGuitarist(ctx, Math.max(size * 0.32, w * 0.105), h * 0.64, size,
+      { beat, strum, up, reach, rock, combo: ses ? ses.combo : 0, miss: RH.fx.missFlash, star });
+  }
+
+  function drawPickInset(ctx, w, h, pos, tuning) {
+    const dpr = window.devicePixelRatio || 1;
+    const i = RHCoach.momentIndex(RH.plan, pos), m = RH.plan[i] || null, next = RH.plan[i + 1] || null;
+    const iw = clamp(w * 0.21, 120 * dpr, 230 * dpr), ih = Math.min(iw * 0.62, h * 0.4);
+    if (w < 480 * dpr) return; // no room beside the highway on a narrow window
+    RHStage.drawPickingHand(ctx, w - iw - 10 * dpr, 10 * dpr, iw, ih,
+      { moment: m, since: m ? pos - m.t : 9, next, until: next ? next.t - pos : 9, strings: tuning.length, colors: STRING_COLORS, dpr });
+  }
+
+  const TAB_PART = 0.3; // share of the stage height the tab takes in 3D
+
+  function draw3D(ctx, w, h, pos) {
+    const dpr = window.devicePixelRatio || 1, tuning = currentTuning(), plan = RH.plan || [];
+    const i = plan.length ? RHCoach.momentIndex(plan, pos) : -1, m = plan[i] || null, next = plan[i + 1] || null;
+    RH3D.render({ hand: plan.length ? RHCoach.handAt(plan, pos) : null, hands: RH.settings.hands, moment: m, since: m ? pos - m.t : 9, next, until: next ? next.t - pos : 9,
+      strings: tuning.length, colors: STRING_COLORS, bottom: plan.length ? TAB_PART : 0 });
+    if (plan.length) RHStage.drawTab(ctx, 0, h * (1 - TAB_PART), w, h * TAB_PART, { plan, index: i, pos, strings: tuning.length, colors: STRING_COLORS, names: tuning.map(pitchClassName), dpr, marks: RH.marks });
+  }
+
+  /** What the hand does next, in words: "Shift the hand to fret 9, finger 1". */
+  function drawMoveReadout(ctx, w, pos) {
+    if (!RH.plan) return;
+    const i = RHCoach.momentIndex(RH.plan, pos), next = RH.plan[i + 1];
+    if (!next || next.t - pos > LOOKAHEAD_SEC) return;
+    const dpr = window.devicePixelRatio || 1;
+    ctx.textAlign = "center"; ctx.fillStyle = "#fff"; ctx.font = `700 ${17 * dpr}px sans-serif`;
+    const text = RHCoach.describeMove(RH.plan[i], next), tw = ctx.measureText(text).width + 26 * dpr;
+    ctx.fillStyle = "rgba(14,8,12,0.8)"; roundRect(ctx, w / 2 - tw / 2, 9 * dpr, tw, 31 * dpr, 9 * dpr); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.fillText(text, w / 2, 30 * dpr);
+  }
+
+  /** Turns the 3D view on or off. The library loads the first time it's asked for. */
+  async function applyView() {
+    const on = RH.settings.view === "3d", cams = document.getElementById("rhCams");
+    const holder = document.querySelector(".rh-stage");
+    if (on) {
+      try { await RH3D.load(); RH3D.mount(holder); }
+      catch (e) {
+        console.error("3D view:", e);
+        RH.settings.view = "neck"; document.getElementById("rhView").value = "neck";
+        showToast("3D isn't available here, so this is the flat neck view", "error");
+      }
+    }
+    const live = RH.settings.view === "3d";
+    if (window.RH3D && RH3D.ready) RH3D.show(live);
+    cams.hidden = !live;
+    holder.classList.toggle("is-3d", live);
+  }
+
+  function rebuildPlan() {
+    RH.plan = null;
+    if (!RH.chart || !RH.chart.notes || !RH.chart.notes.length) return;
+    const tuning = currentTuning();
+    RH.plan = RHCoach.buildPlan(RH.chart.notes, (n) => notePosition(n, tuning));
+    RH.planTuning = tuning.join(",");
   }
 
   /* ---------------- guitar-neck highway ----------------
@@ -1117,11 +1359,9 @@
 
   function initPlayControls() {
     const playBtn = document.getElementById("rhPlayBtn");
-    let playing = false;
     playBtn.addEventListener("click", () => {
-      playing = !playing;
-      playBtn.textContent = playing ? "Pause" : "Play";
-      callNative("rhTransport", playing, RH.live ? RH.live.pos : 0, 1.0);
+      if (RH.wantPlay) { setPlaying(false); callNative("rhTransport", false, RH.live ? RH.live.pos : 0, 1.0); }
+      else setPlaying(true);
     });
 
     document.getElementById("rhSetA").addEventListener("click", () => {
@@ -1162,12 +1402,27 @@
       RH.settings.memoryMode = e.target.checked;
     });
     const viewSel = document.getElementById("rhView");
-    RH.settings.view = loadFretPrefs().view === "lanes" ? "lanes" : "neck";
+    RH.settings.view = ["lanes", "3d"].includes(loadFretPrefs().view) ? loadFretPrefs().view : "neck";
     viewSel.value = RH.settings.view;
+    document.querySelectorAll("#rhCams button").forEach((b) => b.addEventListener("click", () => {
+      RH3D.setView(b.dataset.cam);
+      document.querySelectorAll("#rhCams button").forEach((o) => o.classList.toggle("on", o === b));
+    }));
+    applyView();
     viewSel.addEventListener("change", () => {
       RH.settings.view = viewSel.value;
       const all = loadFretPrefs(); all.view = RH.settings.view; saveFretPrefs(all);
       PLAYFB.midi = undefined; // redraw the readout for the new view
+      applyView();
+    });
+    [["rhHands", "hands"], ["rhStageOn", "stage"]].forEach(([id, key]) => {
+      const box = document.getElementById(id);
+      RH.settings[key] = loadFretPrefs()[key] !== false;
+      box.checked = RH.settings[key];
+      box.addEventListener("change", () => {
+        RH.settings[key] = box.checked;
+        const all = loadFretPrefs(); all[key] = box.checked; saveFretPrefs(all);
+      });
     });
     document.getElementById("rhDynDiff").addEventListener("change", (e) => {
       RH.settings.dynamicDifficulty = e.target.checked;
@@ -1194,6 +1449,7 @@
 
   function refreshCharts() {
     const list = document.getElementById("rhChartList");
+    renderCareer();
     callNative("rhListCharts").then((charts) => {
       RH.charts = charts || [];
       if (!RH.charts.length) {
@@ -1204,7 +1460,9 @@
       for (const c of RH.charts) {
         const card = document.createElement("div");
         card.className = "rh-chart-card";
+        const saved = RH.stats.songs[c.id], best = saved && saved.best;
         card.innerHTML = `<span class="title">${escapeHtml(c.title || "Untitled")}</span>
+          <span class="rh-card-stars">${best ? starText(best.stars) + " " + pct(best.accuracy) : saved && Object.keys(saved.sections || {}).length ? "Sections started" : "Not played yet"}</span>
           <span class="meta">${escapeHtml(c.instrument || "")} · ${c.bpm ? c.bpm + " bpm" : ""}${c.positions ? " · exact fingering" : ""}</span>`;
         card.addEventListener("click", () => loadChart(c.id));
         list.appendChild(card);
@@ -1217,8 +1475,16 @@
     callNative("rhLoadChart", id, RH.settings.hearPart, RH.settings.rate).then((chart) => {
       if (!chart) { showToast("Could not load chart", "error"); return; }
       RH.chart = chart;
+      chart.id = chart.id || id;
+      chart.lastNoteEnd = RHCoach.lastTime(chart.notes || []);
       RH.session = newSession();
-      document.getElementById("rhChartTitle").textContent = chart.title + " (" + (chart.instrument || "") + ")";
+      RH.marks = new Map(); RH.runFrom = 0; RH.lastPos = 0; RH.assisted = false; RH.waitingForNote = null;
+      setPlaying(false); setLoop(null, null);
+      document.getElementById("rhResults").hidden = true;
+      rebuildPlan();
+      const diff = RH.plan ? RHCoach.difficulty(RH.plan) : null;
+      document.getElementById("rhChartTitle").textContent = chart.title + " (" + (chart.instrument || "") + ")"
+        + (diff ? " - " + diff.label + (diff.reasons.length ? ": " + diff.reasons.join(", ") : "") : "");
       document.querySelectorAll(".rh-chart-card").forEach((el) => el.classList.remove("selected"));
       showToast("Loaded " + chart.title, "success");
       selectSubnav("play");
@@ -1499,7 +1765,7 @@
     resizeCanvases();
     onNative("rhLive", onLive);
     requestAnimationFrame(gameTick);
-    refreshCharts();
+    loadStats().then(refreshCharts);
   }
 
   if (document.readyState === "loading") {

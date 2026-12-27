@@ -241,6 +241,14 @@ std::optional<juce::WebBrowserComponent::Resource> GHSFXCompanionEditor::getReso
         return makeResource(BinaryData::style_css, BinaryData::style_cssSize, "text/css");
     if (path == "app.js")
         return makeResource(BinaryData::app_js, BinaryData::app_jsSize, "text/javascript");
+    if (path == "rh-coach.js")
+        return makeResource(BinaryData::rhcoach_js, BinaryData::rhcoach_jsSize, "text/javascript");
+    if (path == "rh-stage.js")
+        return makeResource(BinaryData::rhstage_js, BinaryData::rhstage_jsSize, "text/javascript");
+    if (path == "rh-3d.js")
+        return makeResource(BinaryData::rh3d_js, BinaryData::rh3d_jsSize, "text/javascript");
+    if (path == "three.module.min.js")
+        return makeResource(BinaryData::three_module_min_js, BinaryData::three_module_min_jsSize, "text/javascript");
     if (path == "riffhouse.js")
         return makeResource(BinaryData::riffhouse_js, BinaryData::riffhouse_jsSize, "text/javascript");
     if (path == "riffhouse.css")
@@ -790,6 +798,27 @@ juce::WebBrowserComponent::Options& GHSFXCompanionEditor::addRiffHouseFunctions(
             auto* o = new juce::DynamicObject();
             o->setProperty("ok", f.replaceWithText(arg(a, 1, "").toString()));
             o->setProperty("path", f.getFullPathName());
+            done(juce::var(o));
+        })
+        // Riff House bests (stars, sections): ~/Music/GHS/RiffHouse/stats.json, same safe write as the journal.
+        .withNativeFunction("rhStatsLoad", [](Args, Done done)
+        {
+            const auto f = RiffHouse::rootFolder().getChildFile("stats.json");
+            done(f.existsAsFile() ? f.loadFileAsString() : juce::String());
+        })
+        .withNativeFunction("rhStatsSave", [arg](Args a, Done done)
+        {
+            const auto text = arg(a, 0, "").toString();
+            const auto f = RiffHouse::rootFolder().getChildFile("stats.json");
+            bool ok = text.isNotEmpty();
+            if (ok)
+            {
+                if (f.existsAsFile()) f.copyFileTo(f.getSiblingFile("stats.backup.json"));
+                juce::TemporaryFile tf(f);
+                ok = tf.getFile().replaceWithText(text) && tf.overwriteTargetFileWithTemporary();
+            }
+            auto* o = new juce::DynamicObject();
+            o->setProperty("ok", ok);
             done(juce::var(o));
         })
         .withNativeFunction("rhJournalReveal", [](Args, Done done) { RiffHouse::journalFolder().startAsProcess(); done({}); })

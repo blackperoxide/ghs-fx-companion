@@ -132,6 +132,7 @@ namespace RiffHouse
         juce::SpinLock backingLock;
         juce::AudioBuffer<float> backingRaw, backingPlay; // raw at file rate (resampled to host rate), play = stretched
         double backingRate = 1.0;
+        std::atomic<double> silentSeconds { 0.0 }; // how long a chart without audio runs for (chart time)
         std::atomic<bool> playing { false };
         std::atomic<juce::int64> playPos { 0 };
         std::atomic<float> backingGain { 0.8f };

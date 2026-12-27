@@ -1,5 +1,24 @@
 # Handoff: GHS FX Companion
 
+## Riff House hands, 3D guitar, results (branch `riffhouse-hands-stage`, 2026-12-27)
+Based on `ghs-studio-full`. Goal: show the picking and fretting hand, and make practice rewarding.
+- `rh-coach.js` (pure logic, Node-testable: `node tools/test_rh_coach.js`, 17 checks): picks a finger for
+  every note (dynamic programming over fingers 1-4, chords handled separately), hand position over time,
+  pick strokes, sections, stars, saved bests, venue ladder, difficulty estimate. Fingers are a
+  SUGGESTION - charts carry string/fret, not fingers. Checked against one filmed lick (7 slide 8, 10, 11
+  = fingers 1 1 3 4).
+- `rh-stage.js`: canvas drawing - venue + original guitarist, numbered fretting hand on the neck view,
+  picking-hand close-up, scrolling tab. `rh-3d.js`: "3D guitar" view (own model, no third-party art),
+  camera presets + drag/zoom, both hands posed from the coach. Lazy-loads `three.module.min.js`
+  (three.js r170, MIT, licence beside it); without WebGL it falls back to the neck view.
+- Results screen after a song, weakest section -> loops it at 0.75x. Bests in
+  `~/Music/GHS/RiffHouse/stats.json` (`rhStatsLoad/Save`). Wait mode / dynamic difficulty never set bests.
+  Slower runs top out at 4 stars (under 0.95x) or 3 (under 0.75x). Songs are never locked.
+- Fixed: charts with NO backing audio never moved (the engine only advanced while audio played); loops
+  scored nothing after the first pass.
+VERIFIED: coach tests; full simulated runs in Chromium (perfect run, weak section -> practice loop, pause,
+short audio, bass, chords, no WebGL). NOT verified until noted below: Logic, real guitar input.
+
 ## Newest work: phone remote + host latency (branch `ghs-studio-full`, 2026-12-10)
 - Phone remote (`Source/RemoteServer.*`, `Resources/webui/remote.html`): a small HTTP server
   (juce::StreamingSocket, ports 8780-8789, all interfaces) serving one self-contained phone page.
