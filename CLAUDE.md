@@ -1,6 +1,23 @@
 # Handoff: GHS FX Companion
 
-## Newest work: Flip follows the song + playable slices (branch `flip-beat-lock`, 2026-12-25)
+## Newest work: everything in one branch + Riff House lessons (branch `ghs-all-in-one`, 2026-12-27)
+- Holds `main` (Riff House hands/3D), `flip-beat-lock`, Drum Gate, `feature/ace-style-addon`, `feature/riffhouse-rocksmith-m1`
+  and the latency helper. `main` does not have the Flip/Drum Gate/ACE work yet: Shawn merges this once he has tried it.
+- Modelled on the viewer in the "AI just broke guitar" video (ideas only). `rh-lesson.js` = pure rules, `riffhouse.js` "lesson tools" = screen:
+  Original / Guide guitar / Both / Just me; song and guide levels; drive, tone, echo; step note by note; whole-song strip (click = go,
+  drag = loop); tap the 3D neck to hear a fret; Fix notes (move/remove, undo, reset); your own video in time.
+- `Source/GuideGuitar.h`: plucked-string synth, no JUCE. Bends are always a whole step (charts don't store the amount).
+- Engine: the recorded part is its own mono buffer now, so its level changes live. Speed slider: last request wins (`audioAsk`).
+- Fixes live in `~/Music/GHS/RiffHouse/Lessons/<chart>.lesson.json`, keyed by note index + time; the chart is never rewritten.
+  Video path in `<chart>.video.txt`; the page asks for `rhvideo/<chart id>` (whole file, 400 MB cap, never a path from the page).
+- Importing a .mp4/.mov takes its sound with macOS `avconvert` (to `RiffHouse/Audio`) and attaches the picture. In-plugin transcription is
+  one note at a time: fine for a lick, wrong for chords or a full mix - use tools/riffhouse_import.py for those.
+VERIFIED: node tests, `tools/test_guide_guitar.cpp` (in tune to 0.1 cent), browser runs with a mock bridge; on the M1 Pro: full build, `tools/test_riffhouse_lesson.cpp`
+(real engine), his own .mp4 and .mov in WKWebView (`tools/riffhouse_webview_check.swift`; add `clock` when the screen is locked), auval for both plugins.
+NOT verified: inside Logic, a real guitar or the Jammy, how the guide sounds to him.
+Install by hand while Logic is open: move the old bundle aside, copy the new one in, `codesign --force --deep -s -`, then auval. Backup: ~/"GHS plugin backup 2026-12-27".
+
+## Before that: Flip follows the song + playable slices (branch `flip-beat-lock`, 2026-12-25)
 - **Follow song tempo** (on by default, needs beat lock): the flip is stretched to the DAW's tempo at the
   same pitch (`BeatGrid::retime`: each beat on its own, placed exactly) and preview runs on the DAW's
   position: in time through loops/jumps, silent when the song stops. Tempo changes re-render once the
@@ -42,7 +59,7 @@ builds; screen exercised in Chromium with a mock bridge (desktop + phone). NOT v
 Logic, tempo detection on beatless or loose live takes (type the tempo there). Fast loops (140) can
 read as half time - use 2x.
 
-## Newest work: Drum Gate merged in (branch `ghs-studio-drum-gate`, 2026-12-24)
+## Before that: Drum Gate merged in (branch `ghs-studio-drum-gate`, 2026-12-24)
 `ghs-studio-full` (including the Dec 14 Flip > Find chords commit 7b2e49f, which until now existed
 only on Shawn's Mac) + `claude/focused-brown-sgios6` (GHS Drum Gate). Only conflict was
 `.gitignore`; both sides kept. Drum Gate stays its own AU/VST3 (`DrumGate/`, read its README), built
