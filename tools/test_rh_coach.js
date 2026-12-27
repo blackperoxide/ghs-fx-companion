@@ -92,6 +92,7 @@ t("low charts get a drop tuning that reaches them; strays don't", () => {
   assert.strictEqual(C.reachTuning(mk([40, 45, 52]), std), null);
   const c = C.reachTuning(mk([37, 37, 44, 49]), std);
   assert.strictEqual(c.name, "drop C#"); assert.deepStrictEqual(c.notes, [37, 44, 49, 54, 58, 63]);
+  assert.strictEqual(C.reachTuning(mk([].concat(Array(5).fill(35), Array(3).fill(36), Array(77).fill(37), Array(43).fill(44))), std).name, "drop C#"); // a real chart
   assert.strictEqual(C.reachTuning(mk(Array(99).fill(45).concat([20])), std), null);
   assert.strictEqual(C.reachTuning(mk([34, 41]), std).name, "drop A#");
 });

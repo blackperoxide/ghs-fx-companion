@@ -215,13 +215,13 @@
 
   /**
    * Charts made from audio carry pitches only. When some sit below the chosen tuning they'd have no
-   * place on the neck, so use the highest drop tuning that reaches them. A couple of stray low
-   * detections (under 2%) don't count. Returns { name, notes } or null to keep the chosen tuning.
+   * place on the neck, so use the highest drop tuning that reaches them. Stray low
+   * detections (under 7%) don't count - audio transcription often drops a note too far. Returns { name, notes } or null to keep the chosen tuning.
    */
   function reachTuning(notes, tuning) {
     if (!notes.length || tuning.length !== 6) return null;
     const midi = notes.map((n) => n[2]).sort((a, b) => a - b);
-    const low = midi[Math.floor(midi.length * 0.02)];
+    const low = midi[Math.floor(midi.length * 0.07)];
     if (low >= tuning[0]) return null;
     const d = DROPS.find((x) => x[1] <= low) || DROPS[DROPS.length - 1];
     return { name: d[0], notes: [0, 7, 12, 17, 21, 26].map((k) => d[1] + k) };

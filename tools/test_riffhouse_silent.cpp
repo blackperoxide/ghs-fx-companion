@@ -1,6 +1,7 @@
 // A chart with no backing audio must still run, at the chosen speed, and stop after the last note.
 // Built against the plugin's own shared code (see docs in CLAUDE.md); needs CFFIXED_USER_HOME set to a scratch folder.
 #include "../Source/RiffHouseEngine.h"
+#include <CoreFoundation/CoreFoundation.h>
 #include <iostream>
 int main()
 {
@@ -15,7 +16,7 @@ int main()
         RiffHouse::Engine e; e.prepare(48000, 512);
         bool loaded = false;
         e.loadChartAsync("silent", true, rate, [&](juce::var) { loaded = true; });
-        for (int i = 0; i < 300 && !loaded; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil(10);
+        for (int i = 0; i < 300 && !loaded; ++i) CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.01, false);
         check("chart loads", loaded);
         juce::AudioBuffer<float> b(2, 512); b.clear();
         auto pos = [&] { return (double) e.getLiveState()["pos"]; };

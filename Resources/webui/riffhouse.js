@@ -1489,10 +1489,17 @@
       RH.marks = new Map(); RH.runFrom = 0; RH.lastPos = 0; RH.assisted = false; RH.waitingForNote = null;
       setPlaying(false); setLoop(null, null);
       document.getElementById("rhResults").hidden = true;
+      const tuned = currentTuning();
+      if (chart.reach) { // wrong-octave slips below the lowest string can't be played, so they aren't scored
+        const playable = chart.notes.filter((n) => n[2] >= tuned[0]);
+        chart.leftOut = chart.notes.length - playable.length;
+        chart.notes = playable;
+        chart.lastNoteEnd = RHCoach.lastTime(playable);
+      }
       rebuildPlan();
       const diff = RH.plan ? RHCoach.difficulty(RH.plan) : null;
       document.getElementById("rhChartTitle").textContent = chart.title + " (" + (chart.instrument || "") + ")"
-        + (chart.reach ? " - tuned to " + chart.reach.name : "")
+        + (chart.reach ? " - tuned to " + chart.reach.name + (chart.leftOut ? " (" + chart.leftOut + " unplayably low notes left out)" : "") : "")
         + (diff ? " - " + diff.label + (diff.reasons.length ? ": " + diff.reasons.join(", ") : "") : "");
       document.querySelectorAll(".rh-chart-card").forEach((el) => el.classList.remove("selected"));
       showToast("Loaded " + chart.title, "success");
