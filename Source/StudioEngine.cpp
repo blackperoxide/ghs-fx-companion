@@ -308,7 +308,18 @@ juce::var scanDrop()
         const auto title = titleFromFileName(f);
         const auto id = uniqueSongId(title);
         const juce::File songDir(songFolderPath(id));
-        songDir.createDirectory();
+        const auto reportProblem = [&](const juce::String& message)
+        {
+            auto* e = new juce::DynamicObject();
+            e->setProperty("file", f.getFileName());
+            e->setProperty("problem", message);
+            waiting.add(juce::var(e));
+        };
+        if (songDir.exists() || songDir.createDirectory().failed())
+        {
+            reportProblem("Could not create a new song folder. Check storage and permissions.");
+            continue;
+        }
 
         auto song = newSongObject(id, title, 0.0, juce::String(), isZip ? "stems" : "suno", "drop");
         auto* o = song.getDynamicObject();
@@ -336,12 +347,22 @@ juce::var scanDrop()
             auto srcDir = songDir.getChildFile("source");
             srcDir.createDirectory();
             auto copy = srcDir.getChildFile(f.getFileName());
-            f.copyFileTo(copy);
+            if (! f.copyFileTo(copy) || copy.getSize() != f.getSize())
+            {
+                reportProblem("Copy failed. Original kept in Drop.");
+                songDir.deleteRecursively();
+                continue;
+            }
             o->setProperty("sourceFile", copy.getRelativePathFrom(songDir));
             o->setProperty("needsStems", true);
         }
 
-        saveSong(song);
+        if (! saveSong(song))
+        {
+            reportProblem("Song save failed. Original kept in Drop.");
+            songDir.deleteRecursively();
+            continue;
+        }
         moveToDone(f);
 
         auto* summary = new juce::DynamicObject();
@@ -452,8 +473,9 @@ juce::var revealPath(const juce::String& path)
 juce::var openUrl(const juce::String& url)
 {
     auto* o = new juce::DynamicObject();
-    // Only plain https links, never file: or custom schemes.
-    const bool ok = url.startsWithIgnoreCase("https://") && juce::URL(url).launchInDefaultBrowser();
+    // The only HTTP exception is the fixed local ACE Studio home page.
+    const bool allowed = url.startsWithIgnoreCase("https://") || url == "http://127.0.0.1:8017/";
+    const bool ok = allowed && juce::URL(url).launchInDefaultBrowser();
     o->setProperty("ok", ok);
     return juce::var(o);
 }

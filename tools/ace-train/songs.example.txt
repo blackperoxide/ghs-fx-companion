@@ -1,0 +1,4 @@
+# One finished song per line, relative to --root. Your own recordings only:
+# no AI renders (flag_ai.py double-checks), no other artists' beats.
+Better Plans update v1.2.wav
+Unknown Album/No Concern.aif
