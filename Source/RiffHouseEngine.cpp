@@ -240,10 +240,17 @@ void Engine::renderBacking(juce::AudioBuffer<float>& buffer) noexcept
 {
     if (!playing.load()) return;
     const juce::SpinLock::ScopedTryLockType lock(backingLock);
-    if (!lock.isLocked() || backingPlay.getNumSamples() == 0) return;
+    if (!lock.isLocked()) return;
 
     auto pos = playPos.load();
     const int n = buffer.getNumSamples();
+    if (backingPlay.getNumSamples() == 0)
+    {
+        // No audio with this chart: the notes still have to move, so keep time in silence.
+        if (pos >= (juce::int64) (silentSeconds.load() / backingRate * sampleRate)) { playing = false; return; }
+        playPos = pos + n;
+        return;
+    }
     const int avail = (int) juce::jmin((juce::int64) n, (juce::int64) backingPlay.getNumSamples() - pos);
     if (avail <= 0) { playing = false; return; }
 
@@ -878,8 +885,12 @@ void Engine::loadChartAsync(const juce::String& id, bool hearPart, double rate, 
             if (mix.getNumSamples() < len) mix.setSize(2, len, true, true);
             for (int c = 0; c < 2; ++c) mix.addFrom(c, 0, b, c, 0, len);
         }
+        double lastNote = 0;
+        if (auto* notes = chart["notes"].getArray())
+            for (auto& note : *notes) lastNote = juce::jmax(lastNote, (double) note[0] + (double) note[1]);
+        silentSeconds = lastNote + 2.0;
         if (mix.getNumSamples() > 0) installBacking(std::move(mix), sr);
-        else { const juce::SpinLock::ScopedLockType l(backingLock); backingPlay.setSize(0, 0); backingRaw.setSize(0, 0); }
+        else { const juce::SpinLock::ScopedLockType l(backingLock); backingPlay.setSize(0, 0); backingRaw.setSize(0, 0); playPos = 0; }
         if (auto* o = chart.getDynamicObject()) { o->setProperty("id", id); o->setProperty("backingLoaded", mix.getNumSamples() > 0); }
         busy = false;
         juce::MessageManager::callAsync([onDone, chart] { onDone(chart); });

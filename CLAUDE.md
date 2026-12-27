@@ -111,6 +111,29 @@ with a 97%-full internal drive took the Mac offline - run heavy steps one at a t
 NOT verified: real ACE-Step lora endpoints (mocked from their source, ACE-Step-1.5 main,
 acestep/api/http/lora_routes.py), mlx-whisper, Side-Step training on MPS/CUDA, train_pod.sh on
 a pod, add-on quality.
+## Riff House hands, 3D guitar, results (branch `riffhouse-hands-stage`, 2026-12-27)
+Based on `ghs-studio-full`. Goal: show the picking and fretting hand, and make practice rewarding.
+- `rh-coach.js` (pure logic, Node-testable: `node tools/test_rh_coach.js`, 18 checks): picks a finger for
+  every note (dynamic programming over fingers 1-4, chords handled separately), hand position over time,
+  pick strokes, sections, stars, saved bests, venue ladder, difficulty estimate. Fingers are a
+  SUGGESTION - charts carry string/fret, not fingers. Checked against one filmed lick (7 slide 8, 10, 11
+  = fingers 1 1 3 4).
+- `rh-stage.js`: canvas drawing - venue + original guitarist, numbered fretting hand on the neck view,
+  picking-hand close-up, scrolling tab. `rh-3d.js`: "3D guitar" view (own model, no third-party art),
+  camera presets + drag/zoom, both hands posed from the coach. Lazy-loads `three.module.min.js`
+  (three.js r170, MIT, licence beside it); without WebGL it falls back to the neck view.
+- Results screen after a song, weakest section -> loops it at 0.75x. Bests in
+  `~/Music/GHS/RiffHouse/stats.json` (`rhStatsLoad/Save`). Wait mode / dynamic difficulty never set bests.
+  Slower runs top out at 4 stars (under 0.95x) or 3 (under 0.75x). Songs are never locked.
+- Fixed: charts with NO backing audio never moved (the engine only advanced while audio played); loops
+  scored nothing after the first pass.
+VERIFIED: coach tests; full simulated runs in Chromium (perfect run, weak section -> practice loop, pause,
+short audio, bass, chords, no WebGL). On the user's M1 Pro (macOS 27.3): AU, VST3 and Standalone
+compile; the web UI runs in WKWebView over a custom scheme at 60 fps in 3D with a real chart; engine
+test for silent charts passes (`tools/test_riffhouse_silent.cpp`, links the SharedCode library).
+NOT verified: inside Logic, auval, scoring from a real guitar/Jammy. The installed plugin on the Mac was
+built from `flip-beat-lock`, which is NOT in main yet - installing main would drop Flip beat lock,
+Drum Gate and the ACE work. Those branches conflict with this one only in CLAUDE.md.
 
 ## Newest work: phone remote + host latency (branch `ghs-studio-full`, 2026-12-10)
 - Phone remote (`Source/RemoteServer.*`, `Resources/webui/remote.html`): a small HTTP server
