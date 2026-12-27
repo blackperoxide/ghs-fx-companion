@@ -25,7 +25,31 @@ def sentences_within(text, limit):
     return out or text[:limit].rsplit(" ", 1)[0]
 
 
+# The auto-captioner sometimes hears things that aren't there (a sung phone memo as "an
+# instrumental piano piece"). We know what each clip is, so sentences that contradict it go.
+_DRUMS = r"drum|percussion|kick|snare|hi-hat|cymbal|beat\b|808"
+_KEYS = r"piano|synth|organ|keyboard|pad\b|pads\b|strings|violin|cello|orchestra|brass|sax|flute|harp|bell"
+_VOICE = r"vocal|voice|sing|sung|rap\b|rapper|choir|lyric"
+CONTRADICTS = {
+    "guitar": re.compile(rf"{_DRUMS}|{_KEYS}|{_VOICE}", re.I),
+    "bass": re.compile(rf"{_DRUMS}|{_KEYS}|{_VOICE}", re.I),
+    "vocal": re.compile(rf"{_DRUMS}|{_KEYS}|guitar|bass\b|instrumental", re.I),
+}
+SUNG_CONTRADICTS = re.compile(r"instrumental (piece|track|composition|song|loop)|no vocals|without vocals|\b(female|woman|soprano|alto)\b", re.I)
+
+
+def consistent(cat, auto, sings):
+    """The sentences of `auto` that fit what the clip is known to be. A sung clip described as an
+    instrumental was misheard as a whole, so nothing of that description is kept."""
+    if sings and SUNG_CONTRADICTS.search(auto or ""):
+        return ""
+    bad = CONTRADICTS.get(cat)
+    parts = re.split(r"(?<=[.!?])\s+", re.sub(r"\s+", " ", auto or "").strip())
+    return " ".join(s for s in parts if s and not (bad and bad.search(s)))
+
+
 def compose(cat, auto, voice, sings):
+    auto = consistent(cat, auto, sings)
     parts = [SOURCE_TAGS.get(cat, "")]
     room = MAX_CAPTION - len(parts[0]) - (len(voice) + 2 if sings and voice else 0) - 2
     if auto:

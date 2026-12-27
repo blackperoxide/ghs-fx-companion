@@ -359,5 +359,18 @@ class Pack(unittest.TestCase):
             self.assertEqual(json.loads((out / "dataset.json").read_text())["samples"][0]["filename"], "memo - v1.1.flac")
 
 
+class Consistent(unittest.TestCase):
+    def test_drops_what_the_clip_is_not(self):
+        from caption_text import compose
+        c = compose("memo", "A gentle instrumental piece led by a clean piano. It is calm.", "Baritone", True)
+        self.assertEqual(c, "lo-fi phone voice memo sketch, roomy and raw. Baritone.")
+        c = compose("guitar", "A gritty riff with heavy distortion. Drums drive the song. Dark mood.", "Baritone", False)
+        self.assertIn("gritty riff", c)
+        self.assertIn("Dark mood", c)
+        self.assertNotIn("Drums", c)
+        c = compose("song", "A soulful male voice over drums and piano.", "Baritone", True)
+        self.assertIn("over drums and piano", c)
+
+
 if __name__ == "__main__":
     unittest.main()
