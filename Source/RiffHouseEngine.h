@@ -69,6 +69,9 @@ namespace RiffHouse
         juce::var importMidi(const juce::File& file, const juce::String& instrument);
         /** Background. Song folder from tools/riffhouse_import.py (song.json + stems + midi). */
         void importSongFolderAsync(const juce::File& folder, std::function<void(juce::var)> onDone);
+        /** Background. Rocksmith-style arrangement XML (one file, or a folder of them) - charts with
+            real string/fret/technique data (see ArrangementImport.h). Result: { charts, titles, skipped, audio }. */
+        void importArrangementAsync(const juce::File& fileOrFolder, std::function<void(juce::var)> onDone);
 
         juce::var listCharts();
         /** Returns the chart JSON and loads its backing (minus the part, unless hearPart). */
@@ -129,6 +132,7 @@ namespace RiffHouse
         juce::SpinLock backingLock;
         juce::AudioBuffer<float> backingRaw, backingPlay; // raw at file rate (resampled to host rate), play = stretched
         double backingRate = 1.0;
+        std::atomic<double> silentSeconds { 0.0 }; // how long a chart without audio runs for (chart time)
         std::atomic<bool> playing { false };
         std::atomic<juce::int64> playPos { 0 };
         std::atomic<float> backingGain { 0.8f };

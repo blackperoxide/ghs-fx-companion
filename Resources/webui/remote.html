@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="theme-color" content="#0e1014" />
+<title>GHS Remote</title>
+<!--
+  GHS phone remote. Served by the plugin itself (Source/RemoteServer.*) to a
+  phone on the same Wi-Fi. Self-contained: no external scripts, fonts or CDNs.
+  Every call carries the token the phone got when it paired.
+-->
+<style>
+  :root {
+    --bg: #0e1014; --elev: #171a21; --elev2: #1f232c; --border: #2a2f3a; --text: #e8ecf2; --dim: #9aa3b2;
+    --accent: #5ec8b8; --ink: #06201c; --amber: #e0a458; --violet: #b48ce0; --danger: #e06c75;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  body { padding: max(12px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom)); min-height: 100vh; }
+  button, select, input { font: inherit; color: inherit; }
+  .hidden { display: none !important; }
+  h1 { font-size: 18px; margin: 0; }
+  .muted { color: var(--dim); font-size: 13px; }
+
+  header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  header .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--danger); }
+  header .dot.ok { background: var(--accent); }
+  header .spacer { flex: 1; }
+
+  .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+  .tabs button { flex: 1; padding: 10px 0; border-radius: 10px; border: 1px solid var(--border); background: var(--elev2); color: var(--dim); font-weight: 700; }
+  .tabs button.on { background: var(--accent); color: var(--ink); border-color: var(--accent); }
+
+  .card { background: var(--elev); border: 1px solid var(--border); border-radius: 14px; padding: 12px; margin-bottom: 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  select { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px; flex: 1 1 30%; min-width: 0; }
+  .btn { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--elev2); font-weight: 700; flex: 1 1 auto; }
+  .btn.primary { background: var(--accent); color: var(--ink); border-color: var(--accent); }
+  .btn.on { background: var(--accent); color: var(--ink); border-color: var(--accent); }
+
+  .section-title { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); margin: 14px 2px 8px; }
+  .pads { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .pad {
+    position: relative; min-height: 76px; border-radius: 12px; border: 1px solid var(--border); border-top: 4px solid var(--accent);
+    background: var(--elev2); display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start;
+    padding: 8px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none;
+  }
+  .pad.colour { border-top-color: var(--amber); }
+  .pad.library { border-top-color: var(--violet); }
+  .pad .num { font-size: 11px; color: var(--dim); }
+  .pad .name { font-size: 17px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .pad.down, .pad.sounding { background: var(--accent); color: var(--ink); }
+  .pad.colour.down, .pad.colour.sounding { background: var(--amber); }
+  .pad.library.down, .pad.library.sounding { background: var(--violet); }
+  .pad.down .num, .pad.sounding .num { color: inherit; opacity: .7; }
+  .now { font-size: 20px; font-weight: 800; }
+
+  .slot { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--elev2); margin-bottom: 8px; }
+  .slot .n { color: var(--dim); width: 18px; }
+  .slot .label { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .slot.bypassed .label { opacity: .45; text-decoration: line-through; }
+  .slot .btn { flex: 0 0 auto; padding: 8px 12px; }
+
+  #pair { max-width: 420px; margin: 12vh auto 0; text-align: center; }
+  #pair input { width: 100%; font-size: 32px; letter-spacing: .3em; text-align: center; padding: 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--elev); margin: 18px 0 12px; }
+  #pairError { color: var(--danger); min-height: 1.4em; }
+</style>
+</head>
+<body>
+
+<section id="pair" class="hidden">
+  <h1>Pair with GHS</h1>
+  <p class="muted">On your Mac: GHS &rarr; Launchpad &rarr; Rig &rarr; Phone remote. Type the 6-digit code shown there.</p>
+  <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="------" />
+  <button id="pairBtn" class="btn primary" style="width:100%">Pair</button>
+  <p id="pairError"></p>
+</section>
+
+<main id="app" class="hidden">
+  <header>
+    <span class="dot" id="conn"></span>
+    <h1>GHS Remote</h1>
+    <span class="spacer"></span>
+    <span class="now" id="nowName"></span>
+  </header>
+  <nav class="tabs">
+    <button data-tab="chords" class="on">Chords</button>
+    <button data-tab="flip">Flip</button>
+    <button data-tab="rack">Rack</button>
+  </nav>
+
+  <section data-pane="chords">
+    <div class="card">
+      <div class="row">
+        <select id="key"></select>
+        <select id="scale"></select>
+        <select id="type"></select>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <select id="target"></select>
+        <button class="btn" id="loopBtn">Loop</button>
+        <button class="btn" id="offBtn">All off</button>
+      </div>
+      <p class="muted" id="nowNotes" style="margin:8px 0 0"></p>
+    </div>
+    <div class="section-title">In key</div>
+    <div class="pads" id="padsKey"></div>
+    <div class="section-title">Colour</div>
+    <div class="pads" id="padsColour"></div>
+    <div id="libWrap" class="hidden">
+      <div class="section-title">Library</div>
+      <div class="pads" id="padsLib"></div>
+    </div>
+    <p class="muted" style="margin-top:12px">Loop plays the progression you last picked on the Mac.</p>
+  </section>
+
+  <section data-pane="flip" class="hidden">
+    <div class="card">
+      <p class="muted" id="flipFile" style="margin:0 0 10px">No file loaded on the Mac.</p>
+      <div class="row" id="profiles"></div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" data-flip="flReverse">Reverse</button>
+        <button class="btn" data-flip="flBack">Back</button>
+        <button class="btn" data-flip="flHeart">&#9825; Heart</button>
+      </div>
+      <div class="row" style="margin-top:8px"><button class="btn primary" id="flipPlay">Play</button></div>
+    </div>
+  </section>
+
+  <section data-pane="rack" class="hidden">
+    <div class="card">
+      <div class="row"><select id="preset"></select></div>
+    </div>
+    <div id="slots"></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+(function () {
+  const KEYS = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+  const PROFILES = [["bounce", "Bounce"], ["roll", "Roll"], ["drift", "Drift"], ["space", "Space"]];
+  const $ = (id) => document.getElementById(id);
+  let token = null;
+  try { token = localStorage.getItem("ghsRemoteToken"); } catch (e) { /* private mode */ }
+  let state = null;
+  let tab = "chords";
+  const held = new Set();
+
+  function option(v, t) { const o = document.createElement("option"); o.value = String(v); o.textContent = t; return o; }
+
+  async function api(path, body) {
+    const res = await fetch(path, {
+      method: body === undefined ? "GET" : "POST",
+      headers: Object.assign({ "Content-Type": "application/json" }, token ? { "X-GHS-Token": token } : {}),
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: "no-store",
+    });
+    if (res.status === 401) { showPair(); throw new Error("unpaired"); }
+    return res.json();
+  }
+  const call = (name, ...args) => api("/api/call", { name, args }).catch(() => null);
+
+  /* ---------- pairing ---------- */
+  function showPair() {
+    token = null;
+    try { localStorage.removeItem("ghsRemoteToken"); } catch (e) {}
+    $("app").classList.add("hidden");
+    $("pair").classList.remove("hidden");
+  }
+  $("pairBtn").addEventListener("click", async () => {
+    $("pairError").textContent = "";
+    try {
+      const res = await fetch("/api/pair", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: $("code").value.trim() }) });
+      const j = await res.json();
+      if (!res.ok || !j.token) { $("pairError").textContent = j.error || "Didn't pair."; return; }
+      token = j.token;
+      try { localStorage.setItem("ghsRemoteToken", token); } catch (e) {}
+      start();
+    } catch (e) { $("pairError").textContent = "Can't reach GHS - same Wi-Fi as the Mac?"; }
+  });
+
+  /* ---------- chords ---------- */
+  function padEl(p) {
+    const el = document.createElement("div");
+    el.className = "pad " + p.kind;
+    el.dataset.pad = String(p.index);
+    el.innerHTML = '<span class="num"></span><span class="name"></span>';
+    el.querySelector(".num").textContent = p.numeral;
+    el.querySelector(".name").textContent = p.name;
+    const down = (e) => {
+      e.preventDefault();
+      if (held.has(p.index)) return;
+      held.add(p.index);
+      el.classList.add("down");
+      call("chPadDown", p.index);
+    };
+    const up = () => {
+      if (!held.has(p.index)) return;
+      held.delete(p.index);
+      el.classList.remove("down");
+      call("chPadUp", p.index);
+    };
+    el.addEventListener("pointerdown", (e) => { try { el.setPointerCapture(e.pointerId); } catch (x) {} down(e); });
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+    el.addEventListener("lostpointercapture", up);
+    el.addEventListener("contextmenu", (e) => e.preventDefault());
+    return el;
+  }
+
+  function renderChords() {
+    const c = state.chords;
+    if (!c) return;
+    if (!$("key").options.length) KEYS.forEach((k, i) => $("key").appendChild(option(i, k)));
+    if ($("scale").options.length !== c.scales.length) { $("scale").innerHTML = ""; c.scales.forEach((s, i) => $("scale").appendChild(option(i, s))); }
+    if ($("type").options.length !== c.chordTypes.length) { $("type").innerHTML = ""; c.chordTypes.forEach((t, i) => $("type").appendChild(option(i, t))); }
+    $("key").value = String(c.root); $("scale").value = String(c.scale); $("type").value = String(c.chordType);
+
+    const target = $("target");
+    target.innerHTML = "";
+    target.appendChild(option(-1, "Play into: none"));
+    state.rack.forEach((s) => target.appendChild(option(s.index, "Into slot " + (s.index + 1) + (s.name ? ": " + s.name : " (empty)"))));
+    target.value = String(c.targetSlot);
+
+    const fill = (id, kind) => { const w = $(id); w.innerHTML = ""; c.pads.filter((p) => p.kind === kind).forEach((p) => w.appendChild(padEl(p))); };
+    fill("padsKey", "diatonic"); fill("padsColour", "colour"); fill("padsLib", "library");
+    $("libWrap").classList.toggle("hidden", !c.pads.some((p) => p.kind === "library"));
+  }
+  const sendSettings = (changes) => call("chSetSettings", changes).then(refresh);
+  $("key").addEventListener("change", (e) => sendSettings({ root: +e.target.value }));
+  $("scale").addEventListener("change", (e) => sendSettings({ scale: +e.target.value }));
+  $("type").addEventListener("change", (e) => sendSettings({ chordType: +e.target.value }));
+  $("target").addEventListener("change", (e) => call("chSetTargetSlot", +e.target.value));
+  $("loopBtn").addEventListener("click", () => call("chLoop"));
+  $("offBtn").addEventListener("click", () => { held.clear(); call("chAllOff"); });
+
+  /* ---------- flip ---------- */
+  PROFILES.forEach(([id, label]) => {
+    const b = document.createElement("button");
+    b.className = "btn"; b.textContent = label; b.dataset.profile = id;
+    b.addEventListener("click", () => call("flPress", id));
+    $("profiles").appendChild(b);
+  });
+  document.querySelectorAll("[data-flip]").forEach((b) => b.addEventListener("click", () => call(b.dataset.flip)));
+  $("flipPlay").addEventListener("click", () => call("flPlay"));
+
+  /* ---------- rack ---------- */
+  function renderRack() {
+    const pre = $("preset");
+    pre.innerHTML = "";
+    pre.appendChild(option("", (state.presets || []).length ? "Load a Rack preset..." : "No Rack presets saved"));
+    (state.presets || []).forEach((p) => pre.appendChild(option(p, p)));
+    pre.value = "";
+    renderSlots();
+  }
+  function renderSlots() {
+    const wrap = $("slots");
+    wrap.innerHTML = "";
+    state.rack.filter((s) => s.name).forEach((s) => {
+      const row = document.createElement("div");
+      row.className = "slot" + (s.bypassed ? " bypassed" : "");
+      row.innerHTML = '<span class="n"></span><span class="label"></span><button class="btn"></button>';
+      row.querySelector(".n").textContent = s.index + 1;
+      row.querySelector(".label").textContent = s.name;
+      const b = row.querySelector("button");
+      b.textContent = s.bypassed ? "Off" : "On";
+      b.classList.toggle("on", !s.bypassed);
+      b.addEventListener("click", () => call("rkBypass", s.index).then(poll));
+      wrap.appendChild(row);
+    });
+    if (!wrap.children.length) wrap.innerHTML = '<p class="muted">No plugins in the Rack.</p>';
+  }
+  $("preset").addEventListener("change", (e) => { if (e.target.value) call("rkPreset", e.target.value).then(() => setTimeout(refresh, 800)); });
+
+  /* ---------- tabs, polling ---------- */
+  document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
+    tab = b.dataset.tab;
+    document.querySelectorAll(".tabs button").forEach((o) => o.classList.toggle("on", o === b));
+    document.querySelectorAll("[data-pane]").forEach((p) => p.classList.toggle("hidden", p.dataset.pane !== tab));
+  }));
+
+  function applyLive(live) {
+    $("conn").classList.add("ok");
+    const cl = live.chordsLive || {};
+    const mask = cl.padMask || 0;
+    document.querySelectorAll(".pad").forEach((el) => el.classList.toggle("sounding", (mask & (1 << +el.dataset.pad)) !== 0));
+    $("nowName").textContent = cl.lastName || "";
+    $("nowNotes").textContent = (cl.lastNotes || []).join("  ");
+    $("loopBtn").classList.toggle("on", cl.loopStep >= 0);
+    const f = live.flip || {};
+    $("flipFile").textContent = f.file ? "Flipping: " + f.file : "No file loaded on the Mac (Launchpad > Flip > Load audio).";
+    $("flipPlay").textContent = f.playing ? "Stop" : "Play";
+    document.querySelectorAll("[data-profile]").forEach((b) => b.classList.toggle("on", b.dataset.profile === f.profile));
+    if (state && JSON.stringify(state.rack) !== JSON.stringify(live.rack)) { state.rack = live.rack; renderSlots(); }
+  }
+
+  async function poll() {
+    if (!token || document.hidden) return;
+    try { applyLive(await api("/api/live")); }
+    catch (e) { $("conn").classList.remove("ok"); }
+  }
+
+  async function refresh() {
+    try {
+      state = await api("/api/call", { name: "state", args: [] });
+      renderChords(); renderRack(); applyLive(state);
+    } catch (e) { $("conn").classList.remove("ok"); }
+  }
+
+  function start() {
+    $("pair").classList.add("hidden");
+    $("app").classList.remove("hidden");
+    refresh();
+  }
+
+  setInterval(poll, 300);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && token) refresh(); });
+  if (token) start(); else showPair();
+})();
+</script>
+</body>
+</html>

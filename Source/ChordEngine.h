@@ -52,6 +52,9 @@ namespace Chords
         int count = 0;
     };
 
+    /** `base` with whatever of root/scale/chordType/voicing/octave/smooth/velocity `changes` holds. */
+    Settings withChanges(Settings base, const juce::var& changes);
+
     const juce::StringArray& scaleNames();
     const juce::StringArray& chordTypeNames();
     bool isMinorFamily(int scale);
