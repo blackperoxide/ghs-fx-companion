@@ -26,6 +26,9 @@ DATA=$(cd "$DATA" && pwd)
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader || { echo "No NVIDIA GPU visible"; exit 1; }
 df -h "$WORK" | tail -1
 
+# RunPod gives its variables to the container's first process, not to SSH sessions.
+: "${RUNPOD_POD_ID:=$(tr '\0' '\n' < /proc/1/environ 2>/dev/null | sed -n 's/^RUNPOD_POD_ID=//p')}"
+
 # Money guard: stop this pod after HARD_HOURS even if this script, SSH or the Mac has died.
 if [[ -n "${RUNPOD_POD_ID:-}" && ! -f /tmp/ghs-guard ]]; then
   touch /tmp/ghs-guard
@@ -37,17 +40,22 @@ command -v uv >/dev/null || { curl -LsSf https://astral.sh/uv/install.sh | sh; e
 cd "$WORK"
 [[ -d ACE-Step-1.5 ]] || git clone --depth 1 --branch "$ACE_REF" https://github.com/ace-step/ACE-Step-1.5.git
 cd ACE-Step-1.5
-uv sync
+# --frozen: without it uv re-reads a Windows-only wheel from GitHub and can hang for good.
+# flash-attn is optional (PyTorch's own attention is used instead) and slow to fetch.
+# The environment lives on the pod's local disk: /workspace is network storage.
+export UV_PROJECT_ENVIRONMENT=${UV_PROJECT_ENVIRONMENT:-/root/ace-venv} UV_HTTP_TIMEOUT=60
+uv sync --frozen --no-install-package flash-attn
+RUN=(uv run --no-sync)
 git rev-parse HEAD > "$DATA/ace-step-commit.txt"
-[[ -d checkpoints/acestep-v15-turbo ]] || uv run acestep-download
-SIDESTEP=(uv run --with 'rich>=13.0.0' --with 'textual>=0.47.0' python train.py fixed
+[[ -d checkpoints/acestep-v15-turbo ]] || "${RUN[@]}" acestep-download
+SIDESTEP=(uv run --no-sync --with 'rich>=13.0.0' --with 'textual>=0.47.0' python train.py fixed
           --checkpoint-dir ./checkpoints --model-variant turbo --yes)
 
 AUDIO="$DATA/dataset"; TAG=""
 if [[ $DRY == 1 ]]; then
   TAG="-dry"; EPOCHS=1; SAVE_EVERY=1; AUDIO="$DATA/dataset-dry"; mkdir -p "$AUDIO"
   python3 - "$DATA" "$JSON" <<'PY'
-import json, os, sys
+import json, os, shutil, sys
 d, j = sys.argv[1:]
 js = json.load(open(f"{d}/{j}")); by = {}
 for s in js["samples"]: by.setdefault(s["filename"].split(" - ")[0], s)
@@ -55,14 +63,14 @@ js["samples"] = [by[k] for k in ("song", "memo", "guitar") if k in by]
 json.dump(js, open(f"{d}/dry-{j}", "w"))
 for s in js["samples"]:
     t = f"{d}/dataset-dry/{s['filename']}"
-    if not os.path.exists(t): os.link(f"{d}/dataset/{s['filename']}", t)
+    if not os.path.exists(t): shutil.copy(f"{d}/dataset/{s['filename']}", t)
 PY
   JSON="dry-$JSON"
 fi
 
 if [[ ! -f "$DATA/captioned$TAG.json" ]]; then
   echo "== Captioning (at most $LABEL_MINUTES min)"
-  uv run python "$HERE/label_pod.py" --json "$DATA/$JSON" --audio "$AUDIO" --out "$DATA/labeled$TAG.json" --max-minutes "$LABEL_MINUTES"
+  "${RUN[@]}" python "$HERE/label_pod.py" --json "$DATA/$JSON" --audio "$AUDIO" --out "$DATA/labeled$TAG.json" --max-minutes "$LABEL_MINUTES"
   python3 "$HERE/apply_captions.py" --json "$DATA/$JSON" --labeled "$DATA/labeled$TAG.json" \
       --voice "$DATA/voice-profile.txt" --out "$DATA/captioned$TAG.json"
 fi
