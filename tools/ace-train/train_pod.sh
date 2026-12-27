@@ -48,8 +48,8 @@ uv sync --frozen --no-install-package flash-attn
 RUN=(uv run --no-sync)
 git rev-parse HEAD > "$DATA/ace-step-commit.txt"
 [[ -d checkpoints/acestep-v15-turbo ]] || "${RUN[@]}" acestep-download
-SIDESTEP=(uv run --no-sync --with 'rich>=13.0.0' --with 'textual>=0.47.0' python train.py fixed
-          --checkpoint-dir ./checkpoints --model-variant turbo --yes)
+SIDESTEP=(uv run --no-sync --with 'rich>=13.0.0' --with 'textual>=0.47.0' python train.py --plain --yes fixed
+          --checkpoint-dir ./checkpoints --model-variant turbo)
 
 AUDIO="$DATA/dataset"; TAG=""
 if [[ $DRY == 1 ]]; then
