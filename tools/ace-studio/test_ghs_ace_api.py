@@ -1,5 +1,5 @@
 """Run with ACE-Step's own Python on the Mac (needs torch, peft, mlx); skipped elsewhere."""
-import unittest
+import copy, tempfile, unittest
 from types import SimpleNamespace as NS
 try:
     import mlx.core as mx, mlx.nn as mnn, numpy as np, peft, torch
@@ -8,44 +8,73 @@ except ImportError:
 
 
 @unittest.skipIf(torch is None, "needs torch, peft and mlx")
-class Sync(unittest.TestCase):
-    def test_mlx_copy_follows_the_addon(self):
+class AddOn(unittest.TestCase):
+    def test_mac_engine_matches_peft(self):
         import ghs_ace_api as g
         torch.manual_seed(1)
 
+        class Att(torch.nn.Module):
+            def __init__(s):
+                super().__init__(); s.q_proj = torch.nn.Linear(8, 6, bias=False); s.out = torch.nn.Linear(6, 8)
+
         class PT(torch.nn.Module):
             def __init__(s):
-                super().__init__(); s.q_proj = torch.nn.Linear(8, 8, bias=False); s.other = torch.nn.Linear(8, 8, bias=False)
-            def forward(s, x): return s.other(s.q_proj(x))
+                super().__init__(); s.layers = torch.nn.ModuleList([Att(), Att()])
+            def forward(s, x):
+                for l in s.layers: x = l.out(l.q_proj(x))
+                return x
+
+        class MAtt(mnn.Module):
+            def __init__(s):
+                super().__init__(); s.q_proj = mnn.Linear(8, 6, bias=False); s.out = mnn.Linear(6, 8)
 
         class MX(mnn.Module):
             def __init__(s):
-                super().__init__(); s.q_proj = mnn.Linear(8, 8, bias=False); s.other = mnn.Linear(8, 8, bias=False)
-            def __call__(s, x): return s.other(s.q_proj(x))
+                super().__init__(); s.layers = [MAtt(), MAtt()]
+            def __call__(s, x):
+                for l in s.layers: x = l.out(l.q_proj(x))
+                return x
 
-        pt, mlx = PT(), MX()
-        mlx.load_weights([(k, mx.array(v.numpy())) for k, v in pt.state_dict().items()])
+        class Handler:
+            lora_loaded = use_lora = False; lora_scale = 1.0; use_mlx_dit = True; _adapter_type = None
+            def add_lora(s, *a): return "own"
+            unload_lora = set_use_lora = set_lora_scale = add_lora
+            def get_lora_status(s): return dict(loaded=False)
+            def _execute_service_generate_diffusion(s, x):
+                if s.fail: return s.model.generate_audio()
+                return np.array(s.mlx_decoder(mx.array(x.numpy())))
+
+        g.install(Handler)
+        pt, m = PT(), MX()
+        m.load_weights([(k, mx.array(v.numpy())) for k, v in pt.state_dict().items()])
+        h = Handler(); h.model = NS(decoder=pt, generate_audio=None); h.mlx_decoder = m; h.fail = False
+        h.model = type("Model", (), {"generate_audio": lambda s: "backup engine"})(); h.model.decoder = pt
         x = torch.randn(3, 8); base = pt(x).detach().numpy()
-        out = lambda: np.array(mlx(mx.array(x.numpy())))
-        h = NS(model=NS(decoder=pt), mlx_decoder=mlx, lora_loaded=False, use_lora=False, _active_loras={})
-        self.assertEqual(g.sync(h), 0)
-        lora = peft.get_peft_model(pt, peft.LoraConfig(r=2, lora_alpha=4, target_modules=["q_proj"]), adapter_name="My style")
-        lora.eval()
-        layer = lora.base_model.model.q_proj
-        torch.nn.init.normal_(layer.lora_B["My style"].weight)
-        h.model.decoder = lora; h.lora_loaded = h.use_lora = True
-        for s in (1.0, 0.5):
-            layer.set_scale("My style", s); h._active_loras = {"My style": s}
-            self.assertEqual(g.sync(h), 1)
-            np.testing.assert_allclose(out(), lora(x).detach().numpy(), atol=1e-4)
-            self.assertGreater(abs(out() - base).max(), 0.05)
-            self.assertEqual(g.sync(h), 0)
-        h.use_lora = False; g.sync(h)
-        np.testing.assert_allclose(out(), base, atol=1e-4)
-        h.use_lora = True; g.sync(h)
-        h.lora_loaded = h.use_lora = False; h._active_loras = {}; h.model.decoder = lora.get_base_model()
-        g.sync(h)
-        np.testing.assert_allclose(out(), base, atol=1e-4)
+        out = lambda: h._execute_service_generate_diffusion(x)
+        same = lambda a, b: np.testing.assert_allclose(a, b, atol=1e-4)
+        ref = peft.get_peft_model(copy.deepcopy(pt), peft.LoraConfig(r=2, lora_alpha=4, target_modules=["q_proj"])).eval()
+        for l in ref.base_model.model.layers: torch.nn.init.normal_(l.q_proj.lora_B["default"].weight)
+
+        def expect(s):
+            for l in ref.base_model.model.layers: l.q_proj.set_scale("default", s)
+            return ref(x).detach().numpy()
+
+        with tempfile.TemporaryDirectory() as d:
+            ref.save_pretrained(d)
+            same(out(), base)
+            self.assertIn("✅", h.add_lora(d))
+            self.assertIn("one at a time", h.add_lora(d))
+            same(out(), expect(1.0)); self.assertGreater(abs(out() - base).max(), 0.05)
+            h.set_lora_scale(0.5); same(out(), expect(0.5))
+            h.fail = True
+            with self.assertRaises(RuntimeError): out()
+            h.fail = False
+            h.set_use_lora(False); same(out(), base)
+            h.set_use_lora(True); same(out(), expect(0.5))
+            h.unload_lora(); same(out(), base)
+            self.assertFalse(h.get_lora_status()["loaded"])
+            h.fail = True; self.assertEqual(out(), "backup engine")
+        self.assertEqual(h.add_lora("/nope"), "own")
 
 
 if __name__ == "__main__":
