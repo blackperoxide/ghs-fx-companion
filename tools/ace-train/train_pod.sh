@@ -79,8 +79,9 @@ JSON="captioned$TAG.json"
 TENSORS="$DATA/tensors$TAG"
 if [[ -z $(ls -A "$TENSORS" 2>/dev/null) ]]; then
   echo "== Preprocessing $(ls "$AUDIO" | wc -l) clips"
+  # --dataset-dir and --output-dir are unused here, but the command insists on them.
   "${SIDESTEP[@]}" --preprocess --audio-dir "$AUDIO" --dataset-json "$DATA/$JSON" \
-      --tensor-output "$TENSORS"
+      --tensor-output "$TENSORS" --dataset-dir "$TENSORS" --output-dir "$DATA/output/$NAME$TAG"
 fi
 
 NAME="$NAME$TAG"; OUT="$DATA/output/$NAME"
