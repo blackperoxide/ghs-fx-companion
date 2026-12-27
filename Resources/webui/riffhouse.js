@@ -811,6 +811,8 @@
     if (window.RH3D && RH3D.ready) RH3D.show(live);
     cams.hidden = !live;
     holder.classList.toggle("is-3d", live);
+    document.querySelector(".rh-play-fret").hidden = live; // the tab strip already says where
+    requestAnimationFrame(resizeCanvases);
   }
 
   function rebuildPlan() {

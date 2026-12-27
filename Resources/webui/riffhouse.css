@@ -347,7 +347,8 @@
 
 .rh-stage .rh-gl { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 .rh-stage .rh-gl:active { cursor: grabbing; }
-.rh-stage.is-3d { min-height: 380px; }
+.rh-stage.is-3d { min-height: 320px; }
+.rh-play-fret[hidden] { display: none; }
 .rh-stage.is-3d #rhCanvas { position: relative; pointer-events: none; }
 .rh-stage.is-3d .rh-burst { inset: 40px 0 auto; font-size: 20px; }
 .rh-cams { position: absolute; left: 10px; top: 34px; display: flex; flex-direction: column; gap: 5px; z-index: 2; }
