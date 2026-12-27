@@ -87,6 +87,14 @@ t("bests only go up; partial and assisted runs never set a song best", () => {
 t("broken save files start fresh instead of crashing", () => { ["", "nope", "null", "[]", '{"songs":3}'].forEach((x) => assert.deepStrictEqual(C.readStats(x).songs, {})); });
 t("venues", () => { assert.strictEqual(C.venueFor(0).venue.id, "studio"); assert.strictEqual(C.venueFor(10).venue.id, "club"); assert.strictEqual(C.venueFor(99).next, null); });
 t("songs without sections get 8-bar parts", () => assert.deepStrictEqual(C.sectionsOf({ bpm: 120, notes: chart.notes }).map((s) => s.name), ["Part 1", "Part 2"]));
+t("low charts get a drop tuning that reaches them; strays don't", () => {
+  const std = [40, 45, 50, 55, 59, 64], mk = (list) => list.map((m, i) => [i, 0.2, m]);
+  assert.strictEqual(C.reachTuning(mk([40, 45, 52]), std), null);
+  const c = C.reachTuning(mk([37, 37, 44, 49]), std);
+  assert.strictEqual(c.name, "drop C#"); assert.deepStrictEqual(c.notes, [37, 44, 49, 54, 58, 63]);
+  assert.strictEqual(C.reachTuning(mk(Array(99).fill(45).concat([20])), std), null);
+  assert.strictEqual(C.reachTuning(mk([34, 41]), std).name, "drop A#");
+});
 t("difficulty: fast is harder than slow", () => {
   const d = (gap) => C.difficulty(C.buildPlan(line(Array.from({ length: 80 }, (_, i) => 5 + (i % 4)), 1, gap), posOf)).level;
   assert.ok(d(0.08) > d(0.25) && d(0.25) >= d(1), [d(0.08), d(0.25), d(1)].join());

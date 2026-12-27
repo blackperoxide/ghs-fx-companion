@@ -209,6 +209,24 @@
     return "Finger " + one.finger + ", fret " + one.fret;
   }
 
+  /* ---------------- tuning for charts that don't say ---------------- */
+
+  const DROPS = [["drop C#", 37], ["drop C", 36], ["drop B", 35], ["drop A#", 34], ["drop A", 33]];
+
+  /**
+   * Charts made from audio carry pitches only. When some sit below the chosen tuning they'd have no
+   * place on the neck, so use the highest drop tuning that reaches them. A couple of stray low
+   * detections (under 2%) don't count. Returns { name, notes } or null to keep the chosen tuning.
+   */
+  function reachTuning(notes, tuning) {
+    if (!notes.length || tuning.length !== 6) return null;
+    const midi = notes.map((n) => n[2]).sort((a, b) => a - b);
+    const low = midi[Math.floor(midi.length * 0.02)];
+    if (low >= tuning[0]) return null;
+    const d = DROPS.find((x) => x[1] <= low) || DROPS[DROPS.length - 1];
+    return { name: d[0], notes: [0, 7, 12, 17, 21, 26].map((k) => d[1] + k) };
+  }
+
   /* ---------------- sections, results, stars ---------------- */
 
   function lastTime(notes) { return notes.reduce((m, n) => Math.max(m, n[0] + n[1]), 0); }
@@ -354,6 +372,6 @@
     return { level, label: ["Very easy", "Easy", "Medium", "Hard", "Expert"][level - 1], reasons: parts.filter((p) => p[1] > 0.6).sort((a, b) => b[1] - a[1]).map((p) => p[0]) };
   }
 
-  return { T, groupMoments, assignFingers, assignStrokes, buildPlan, momentIndex, handAt, describeMove,
+  return { T, groupMoments, assignFingers, assignStrokes, reachTuning, buildPlan, momentIndex, handAt, describeMove,
     sectionsOf, strums, tally, starsFor, summarize, blankStats, readStats, record, VENUES, totalStars, venueFor, difficulty, lastTime };
 });

@@ -836,7 +836,13 @@
   /** Arrangement-XML charts bring their own tuning (and 4 strings for bass). */
   function currentTuning() {
     if (RH.chart && Array.isArray(RH.chart.tuning) && RH.chart.tuning.length) return RH.chart.tuning;
-    return (TUNINGS[(NINJA.prefs && NINJA.prefs.tuning) || "standard"] || TUNINGS.standard).notes;
+    const chosen = (TUNINGS[(NINJA.prefs && NINJA.prefs.tuning) || "standard"] || TUNINGS.standard).notes;
+    if (!RH.chart || !RH.chart.notes) return chosen;
+    if (RH.chart.reachFor !== chosen) { // once per chart and chosen tuning
+      RH.chart.reachFor = chosen;
+      RH.chart.reach = RHCoach.reachTuning(RH.chart.notes, chosen);
+    }
+    return RH.chart.reach ? RH.chart.reach.notes : chosen;
   }
 
   /** True when the chart's notes carry the real string/fret (imported arrangement XML). */
@@ -1484,6 +1490,7 @@
       rebuildPlan();
       const diff = RH.plan ? RHCoach.difficulty(RH.plan) : null;
       document.getElementById("rhChartTitle").textContent = chart.title + " (" + (chart.instrument || "") + ")"
+        + (chart.reach ? " - tuned to " + chart.reach.name : "")
         + (diff ? " - " + diff.label + (diff.reasons.length ? ": " + diff.reasons.join(", ") : "") : "");
       document.querySelectorAll(".rh-chart-card").forEach((el) => el.classList.remove("selected"));
       showToast("Loaded " + chart.title, "success");
