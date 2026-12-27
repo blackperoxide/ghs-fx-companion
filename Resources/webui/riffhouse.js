@@ -283,18 +283,21 @@
           <button id="rhSetB" class="btn btn-ghost small">Set B</button>
           <button id="rhLoopToggle" class="btn btn-ghost small">Loop: off</button>
           <label>Rate <input type="range" id="rhRate" min="0.4" max="1.1" step="0.05" value="1" /><span id="rhRateLabel">1.00x</span></label>
-          <label>Latency <input type="range" id="rhLatency" min="-120" max="120" step="5" value="0" /><span id="rhLatencyLabel">0ms</span></label>
           <button id="rhLatencySuggest" class="btn btn-ghost small" hidden></button>
+          <label>View <select id="rhView" class="select">
+            <option value="3d">3D guitar</option>
+            <option value="neck">Guitar neck</option>
+            <option value="lanes">Pitch lanes (keys / voice)</option>
+          </select></label>
+          <button id="rhMore" class="btn btn-ghost small" aria-expanded="false" aria-controls="rhOptions">Options</button>
+        </div>
+        <div id="rhOptions" class="rh-controls" hidden>
+          <label>Latency <input type="range" id="rhLatency" min="-120" max="120" step="5" value="0" /><span id="rhLatencyLabel">0ms</span></label>
           <label><input type="checkbox" id="rhWaitMode" /> Wait mode</label>
           <label><input type="checkbox" id="rhMemoryMode" /> Memory mode</label>
           <label><input type="checkbox" id="rhDynDiff" /> Dynamic difficulty</label>
           <label><input type="checkbox" id="rhHands" /> Show hands</label>
           <label><input type="checkbox" id="rhStageOn" /> Show stage</label>
-          <label>View <select id="rhView" class="select">
-            <option value="neck">Guitar neck</option>
-            <option value="3d">3D guitar</option>
-            <option value="lanes">Pitch lanes (keys / voice)</option>
-          </select></label>
         </div>
         <div class="rh-hud">
           <div class="rh-hud-stat"><span class="label">Score</span><span id="rhScore" class="value">0</span></div>
@@ -707,7 +710,7 @@
     drawMissFlash(ctx, w, h);
     updateHud();
 
-    if (RH.loop.active && RH.loop.b != null && RH.live.playing && pos >= RH.loop.b) {
+    if (RH.loop.active && RH.loop.b != null && RH.wantPlay && RH.live.playing && pos >= RH.loop.b) {
       if (!RH.loop.jumping) { RH.loop.jumping = true; saveRun(); callNative("rhTransport", true, RH.loop.a || 0, 1.0); }
     } else {
       RH.loop.jumping = false;
@@ -883,14 +886,15 @@
       { moment: m, since: m ? pos - m.t : 9, next, until: next ? next.t - pos : 9, strings: tuning.length, colors: STRING_COLORS, dpr });
   }
 
-  const TAB_PART = 0.3; // share of the stage height the tab takes in 3D
+  /** Share of the stage height the tab takes in 3D: 30%, more in a short window so the strings stay readable. */
+  const tabPart = (h) => clamp(118 * (window.devicePixelRatio || 1) / Math.max(1, h), 0.3, 0.42);
 
   function draw3D(ctx, w, h, pos) {
     const dpr = window.devicePixelRatio || 1, tuning = currentTuning(), plan = RH.plan || [];
     const i = plan.length ? RHCoach.momentIndex(plan, pos) : -1, m = plan[i] || null, next = plan[i + 1] || null;
     RH3D.render({ hand: plan.length ? RHCoach.handAt(plan, pos) : null, hands: RH.settings.hands, moment: m, since: m ? pos - m.t : 9, next, until: next ? next.t - pos : 9,
-      strings: tuning.length, colors: STRING_COLORS, bottom: plan.length ? TAB_PART : 0, spots: !RH.settings.hands || RH.editing });
-    if (plan.length) RHStage.drawTab(ctx, 0, h * (1 - TAB_PART), w, h * TAB_PART, { plan, index: i, pos, strings: tuning.length, colors: STRING_COLORS, names: tuning.map(pitchClassName), dpr, marks: RH.marks });
+      strings: tuning.length, colors: STRING_COLORS, bottom: plan.length ? tabPart(h) : 0, spots: !RH.settings.hands || RH.editing });
+    if (plan.length) RHStage.drawTab(ctx, 0, h * (1 - tabPart(h)), w, h * tabPart(h), { plan, index: i, pos, strings: tuning.length, colors: STRING_COLORS, names: tuning.map(pitchClassName), dpr, marks: RH.marks });
   }
 
   /** What the hand does next, in words: "Shift the hand to fret 9, finger 1". */
@@ -1564,6 +1568,11 @@
       PLAYFB.midi = undefined; // redraw the readout for the new view
       applyView();
     });
+    document.getElementById("rhMore").addEventListener("click", (e) => {
+      const box = document.getElementById("rhOptions"); box.hidden = !box.hidden;
+      e.currentTarget.setAttribute("aria-expanded", String(!box.hidden)); e.currentTarget.textContent = box.hidden ? "Options" : "Hide options";
+      requestAnimationFrame(resizeCanvases);
+    });
     [["rhHands", "hands"], ["rhStageOn", "stage"]].forEach(([id, key]) => {
       const box = document.getElementById(id);
       RH.settings[key] = loadFretPrefs()[key] !== false;
@@ -1770,7 +1779,7 @@
     const dpr = window.devicePixelRatio || 1, n = noteHere(), count = Object.keys(RH.lesson.edits).length;
     const text = (n ? "Tap the neck where this note should be: now " + midiToName(n[2]) : "Use the Note buttons to reach the note to fix") + (count ? "   (" + count + (count === 1 ? " fix)" : " fixes)") : "");
     ctx.font = `600 ${13 * dpr}px sans-serif`; ctx.textAlign = "center";
-    const tw = ctx.measureText(text).width + 22 * dpr, y = (RH.settings.view === "3d" ? h * (1 - TAB_PART) : h) - 34 * dpr;
+    const tw = ctx.measureText(text).width + 22 * dpr, y = (RH.settings.view === "3d" ? h * (1 - tabPart(h)) : h) - 34 * dpr;
     ctx.fillStyle = "#ffd23f"; roundRect(ctx, w / 2 - tw / 2, y, tw, 26 * dpr, 8 * dpr); ctx.fill();
     ctx.fillStyle = "#1a1408"; ctx.fillText(text, w / 2, y + 17.5 * dpr);
   }
