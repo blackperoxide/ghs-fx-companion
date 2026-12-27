@@ -37,6 +37,8 @@ if [[ -n "${RUNPOD_POD_ID:-}" && ! -f /tmp/ghs-guard ]]; then
 fi
 
 command -v uv >/dev/null || { curl -LsSf https://astral.sh/uv/install.sh | sh; export PATH="$HOME/.local/bin:$PATH"; }
+# The trainer reads audio through FFmpeg's shared libraries, which a bare pod image lacks.
+command -v ffmpeg >/dev/null || { apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg >/dev/null; }
 cd "$WORK"
 [[ -d ACE-Step-1.5 ]] || git clone --depth 1 --branch "$ACE_REF" https://github.com/ace-step/ACE-Step-1.5.git
 cd ACE-Step-1.5

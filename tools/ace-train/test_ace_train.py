@@ -368,6 +368,9 @@ class Consistent(unittest.TestCase):
         self.assertIn("gritty riff", c)
         self.assertIn("Dark mood", c)
         self.assertNotIn("Drums", c)
+        c = compose("song", "An instrumental duet of violin and guitar. It soars.", "Baritone", True)
+        self.assertNotIn("violin", c)
+        self.assertNotIn("soars", c)
         c = compose("song", "A soulful male voice over drums and piano.", "Baritone", True)
         self.assertIn("over drums and piano", c)
 

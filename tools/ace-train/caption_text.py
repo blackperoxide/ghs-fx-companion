@@ -41,7 +41,8 @@ SUNG_CONTRADICTS = re.compile(r"instrumental (piece|track|composition|song|loop)
 def consistent(cat, auto, sings):
     """The sentences of `auto` that fit what the clip is known to be. A sung clip described as an
     instrumental was misheard as a whole, so nothing of that description is kept."""
-    if sings and SUNG_CONTRADICTS.search(auto or ""):
+    if sings and (SUNG_CONTRADICTS.search(auto or "") or
+                  (re.search(r"\binstrumental\b", auto or "", re.I) and not re.search(_VOICE, auto, re.I))):
         return ""
     bad = CONTRADICTS.get(cat)
     parts = re.split(r"(?<=[.!?])\s+", re.sub(r"\s+", " ", auto or "").strip())
