@@ -177,6 +177,12 @@
       hands: true,  // fretting + picking hand (neck view)
       stage: true,  // venue + guitarist behind the notes
     },
+    mix: { hear: "original", song: 0.8, guide: 0.7, drive: 0.35, tone: 0.5, space: 0.2 },
+    audio: { backing: false, part: false },
+    lesson: RHLesson.blank(),
+    undo: [],
+    editing: false,
+    video: null,      // { url, ready } when this chart has one
     plan: null,       // RHCoach plan for the loaded chart (fingers, hand, strokes)
     marks: new Map(), // chart note -> 0 miss / 1 hit / 2 perfect, for this run
     runFrom: 0,       // where this run started; earlier notes aren't judged
@@ -273,7 +279,6 @@
         <div class="rh-controls">
           <strong id="rhChartTitle">No chart loaded</strong>
           <span class="rh-spacer"></span>
-          <button id="rhPlayBtn" class="btn btn-ghost small">Play</button>
           <button id="rhSetA" class="btn btn-ghost small">Set A</button>
           <button id="rhSetB" class="btn btn-ghost small">Set B</button>
           <button id="rhLoopToggle" class="btn btn-ghost small">Loop: off</button>
@@ -302,8 +307,38 @@
           <div id="rhCams" class="rh-cams" hidden>
             <button data-cam="full" class="on">Whole guitar</button><button data-cam="neck">Fretting hand</button><button data-cam="pick">Picking hand</button><button data-cam="player">Player's eyes</button>
           </div>
+          <div id="rhVideo" class="rh-video" hidden>
+            <video id="rhVideoEl" muted playsinline></video>
+            <div class="rh-video-bar"><button data-nudge="-0.1" title="Show the video earlier">&minus;</button><span id="rhVideoOffset">in time</span><button data-nudge="0.1" title="Show the video later">+</button><button id="rhVideoSize">Larger</button><button id="rhVideoOff">Remove</button></div>
+          </div>
           <div id="rhBurst" class="rh-burst"></div>
           <div id="rhResults" class="rh-results" hidden></div>
+        </div>
+        <div class="rh-lesson">
+          <div class="rh-transport">
+            <button id="rhStart" class="btn btn-ghost small" title="Back to the start">Start</button>
+            <button id="rhPrev" class="btn btn-ghost small" title="Previous note">&lsaquo; Note</button>
+            <button id="rhPlayBtn" class="btn btn-record rh-play">Play</button>
+            <button id="rhNext" class="btn btn-ghost small" title="Next note">Note &rsaquo;</button>
+            <span id="rhClock" class="rh-clock">0:00 / 0:00</span>
+            <canvas id="rhOverview" class="rh-overview" role="img" aria-label="The whole song. Click to go there, drag to loop a part."></canvas>
+          </div>
+          <div class="rh-sound">
+            <div id="rhHear" class="rh-hear" role="group" aria-label="What you hear">
+              <button data-hear="original">Original</button><button data-hear="guide">Guide guitar</button><button data-hear="both">Both</button><button data-hear="me">Just me</button>
+            </div>
+            <label>Song <input type="range" id="rhMixSong" min="0" max="1" step="0.02" /></label>
+            <label>Guide <input type="range" id="rhMixGuide" min="0" max="1" step="0.02" /></label>
+            <span id="rhGuideTone" class="rh-guide-tone">
+              <label>Drive <input type="range" id="rhToneDrive" min="0" max="1" step="0.02" /></label>
+              <label>Tone <input type="range" id="rhToneTone" min="0" max="1" step="0.02" /></label>
+              <label>Echo <input type="range" id="rhToneSpace" min="0" max="1" step="0.02" /></label>
+            </span>
+            <span class="rh-spacer"></span>
+            <button id="rhEdit" class="btn btn-ghost small" aria-pressed="false">Fix notes</button>
+            <span id="rhEditBar" class="rh-edit-bar" hidden><button id="rhEditDelete" class="btn btn-ghost small">Remove this note</button><button id="rhEditUndo" class="btn btn-ghost small">Undo</button><button id="rhEditReset" class="btn btn-ghost small">Reset all</button></span>
+            <button id="rhVideoAdd" class="btn btn-ghost small">Add video...</button>
+          </div>
         </div>
         <div class="rh-play-fret">
           <div id="rhPlayWhere" class="rh-play-where">Next note's place on the neck shows here.</div>
@@ -313,7 +348,7 @@
 
       <section class="rh-pane" id="rhPaneSongs">
         <div class="rh-controls">
-          <button id="rhImportFile" class="btn btn-ghost small">Import audio/MIDI file...</button>
+          <button id="rhImportFile" class="btn btn-ghost small">Import song, video or MIDI...</button>
           <button id="rhImportFolder" class="btn btn-ghost small">Import song folder...</button>
           <button id="rhImportArrangement" class="btn btn-ghost small" title="Rocksmith-style arrangement XML (from DLC Builder / EOF): real string, fret and techniques for every note. Pick one XML or the folder holding them; song audio next to it becomes the backing.">Import chart XML (exact fingering)...</button>
           <button id="rhRevealInbox" class="btn btn-ghost small">Reveal Inbox</button>
@@ -524,10 +559,10 @@
   /* ---------------- canvases ---------------- */
 
   function resizeCanvases() {
-    for (const id of ["rhCanvas", "rhWave"]) {
+    for (const id of ["rhCanvas", "rhWave", "rhOverview"]) {
       const cv = document.getElementById(id);
       if (!cv || !cv.isConnected) continue;
-      const rect = cv.parentElement.getBoundingClientRect();
+      const rect = (id === "rhOverview" ? cv : cv.parentElement).getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
       cv.width = Math.max(1, Math.round(rect.width * dpr));
       cv.height = Math.max(1, Math.round(rect.height * dpr));
@@ -567,6 +602,8 @@
     let hi; // pitch-lanes view only
 
     trackRun(pos);
+    drawOverview(pos);
+    syncVideo(pos);
     if (RH.plan && RH.planTuning !== currentTuning().join(",")) rebuildPlan();
     const three = RH.settings.view === "3d" && window.RH3D && RH3D.ready;
     if (three) draw3D(ctx, w, h, pos);
@@ -663,8 +700,9 @@
     drawSection(ctx, pos);
     if (three) drawMoveReadout(ctx, w, pos); else drawNextNoteReadout(ctx, w, nextUp);
     updatePlayFretboard(nextUp);
+    if (RH.editing) drawEditHint(ctx, w, h, pos);
     if (neck) drawNeckLive(ctx, geo, tuning); else if (!three) drawLiveMarker(ctx, w, hitY);
-    if (neck && RH.settings.hands && RH.plan) drawPickInset(ctx, w, h, pos, tuning);
+    if (neck && RH.settings.hands && RH.plan && !RH.video) drawPickInset(ctx, w, h, pos, tuning);
     updateParticles(ctx);
     drawMissFlash(ctx, w, h);
     updateHud();
@@ -790,12 +828,15 @@
     document.getElementById("rhLoopToggle").textContent = "Loop: " + (RH.loop.active ? "on" : "off");
   }
 
+  /** Where the song is, counting a jump the engine has not confirmed yet. */
+  const hereNow = () => RH.jump ? RH.jump.to : RH.live ? RH.live.pos : 0;
+
   function setPlaying(on, from) {
     RH.wantPlay = on;
     document.getElementById("rhPlayBtn").textContent = on ? "Pause" : "Play";
     RH.stoppedAt = 0;
     if (on && from != null) RH.jump = { to: from, until: performance.now() + 1500 };
-    if (on) { document.getElementById("rhResults").hidden = true; callNative("rhTransport", true, from != null ? from : RH.live ? RH.live.pos : 0, 1.0); }
+    if (on) { document.getElementById("rhResults").hidden = true; callNative("rhTransport", true, from != null ? from : hereNow(), 1.0); }
   }
 
   function renderCareer() {
@@ -848,7 +889,7 @@
     const dpr = window.devicePixelRatio || 1, tuning = currentTuning(), plan = RH.plan || [];
     const i = plan.length ? RHCoach.momentIndex(plan, pos) : -1, m = plan[i] || null, next = plan[i + 1] || null;
     RH3D.render({ hand: plan.length ? RHCoach.handAt(plan, pos) : null, hands: RH.settings.hands, moment: m, since: m ? pos - m.t : 9, next, until: next ? next.t - pos : 9,
-      strings: tuning.length, colors: STRING_COLORS, bottom: plan.length ? TAB_PART : 0 });
+      strings: tuning.length, colors: STRING_COLORS, bottom: plan.length ? TAB_PART : 0, spots: !RH.settings.hands || RH.editing });
     if (plan.length) RHStage.drawTab(ctx, 0, h * (1 - TAB_PART), w, h * TAB_PART, { plan, index: i, pos, strings: tuning.length, colors: STRING_COLORS, names: tuning.map(pitchClassName), dpr, marks: RH.marks });
   }
 
@@ -869,7 +910,7 @@
     const on = RH.settings.view === "3d", cams = document.getElementById("rhCams");
     const holder = document.querySelector(".rh-stage");
     if (on) {
-      try { await RH3D.load(); RH3D.mount(holder); }
+      try { await RH3D.load(); RH3D.mount(holder); RH3D.onTap(tapNeck); }
       catch (e) {
         console.error("3D view:", e);
         RH.settings.view = "neck"; document.getElementById("rhView").value = "neck";
@@ -890,6 +931,7 @@
     const tuning = currentTuning();
     RH.plan = RHCoach.buildPlan(RH.chart.notes, (n) => notePosition(n, tuning));
     RH.planTuning = tuning.join(",");
+    callNative("rhGuideNotes", RHLesson.guideRows(RH.plan));
   }
 
   /* ---------------- guitar-neck highway ----------------
@@ -921,13 +963,13 @@
 
   /** Suggested place for a chart note, worked out once per chart + tuning, in time order. */
   function notePosition(note, tuning) {
-    if (chartHasPositions() && note.length >= 5) return { string: note[3], fret: note[4] };
+    if ((chartHasPositions() || note.placed) && note.length >= 5) return { string: note[3], fret: note[4] };
     const key = tuning.join(",");
     if (key !== notePosKey || !NOTE_POS.has(note)) {
       notePosKey = key;
       let prev = null;
       for (const n of (RH.chart ? RH.chart.notes : [])) {
-        const p = bestPosition(fretPositions(n[2], tuning, 15), prev);
+        const p = n.placed ? { string: n[3], fret: n[4] } : bestPosition(fretPositions(n[2], tuning, 15), prev);
         NOTE_POS.set(n, p);
         if (p) prev = p;
       }
@@ -1509,7 +1551,7 @@
       RH.settings.memoryMode = e.target.checked;
     });
     const viewSel = document.getElementById("rhView");
-    RH.settings.view = ["lanes", "3d"].includes(loadFretPrefs().view) ? loadFretPrefs().view : "neck";
+    RH.settings.view = ["lanes", "neck"].includes(loadFretPrefs().view) ? loadFretPrefs().view : "3d"; // falls back to the neck without WebGL
     viewSel.value = RH.settings.view;
     document.querySelectorAll("#rhCams button").forEach((b) => b.addEventListener("click", () => {
       RH3D.setView(b.dataset.cam);
@@ -1552,6 +1594,229 @@
     });
   }
 
+  /* ---------------- lesson tools ----------------
+     Study a part: hear it from the recording or a guide guitar, step through
+     it note by note, tap the 3D neck to hear any fret, fix a note that was
+     heard wrong, and keep a video of it in time. Rules are in rh-lesson.js. */
+
+  function initLesson() {
+    const el = (id) => document.getElementById(id);
+    Object.assign(RH.mix, loadFretPrefs().mix || {});
+    [["rhMixSong", "song"], ["rhMixGuide", "guide"], ["rhToneDrive", "drive"], ["rhToneTone", "tone"], ["rhToneSpace", "space"]].forEach(([id, key]) => {
+      const v = Number(RH.mix[key]); RH.mix[key] = isFinite(v) ? clamp(v, 0, 1) : 0.5;
+      el(id).value = RH.mix[key];
+      el(id).addEventListener("input", (e) => { RH.mix[key] = parseFloat(e.target.value); applyMix(); });
+      el(id).addEventListener("change", saveMix);
+    });
+    document.querySelectorAll("#rhHear button").forEach((b) => b.addEventListener("click", () => { RH.mix.hear = b.dataset.hear; saveMix(); renderSound(); applyMix(); }));
+    el("rhStart").addEventListener("click", () => seek(0));
+    el("rhPrev").addEventListener("click", () => step(-1));
+    el("rhNext").addEventListener("click", () => step(1));
+    initOverview();
+    el("rhEdit").addEventListener("click", () => {
+      if (!RH.chart) { showToast("Load a chart first", "error"); return; }
+      setEditing(!RH.editing);
+    });
+    el("rhEditDelete").addEventListener("click", () => { const n = noteHere(); if (n) editNote(n, { t: n0(n), gone: true }); else showToast("Step to a note first", "error"); });
+    el("rhEditUndo").addEventListener("click", () => { if (!RH.undo.length) { showToast("Nothing to undo"); return; } RH.lesson.edits = RH.undo.pop(); editsChanged(); });
+    el("rhEditReset").addEventListener("click", () => { if (!Object.keys(RH.lesson.edits).length) return; RH.undo.push(RH.lesson.edits); RH.lesson.edits = {}; editsChanged(); showToast("Back to the original chart. Undo brings your fixes back.", "success"); });
+    el("rhVideoAdd").addEventListener("click", () => {
+      if (!RH.chart) { showToast("Load a chart first", "error"); return; }
+      callNative("rhVideoPick", RH.chart.id).then((info) => { if (info) openVideo(true); });
+    });
+    el("rhVideoOff").addEventListener("click", () => { callNative("rhVideoClear", RH.chart.id); closeVideo(); });
+    el("rhVideoSize").addEventListener("click", (e) => { const big = el("rhVideo").classList.toggle("big"); e.target.textContent = big ? "Smaller" : "Larger"; });
+    document.querySelectorAll("#rhVideo [data-nudge]").forEach((b) => b.addEventListener("click", (e) => {
+      // Shift moves a whole second, for lining a clip up the first time. "Later" means the picture waits.
+      RH.lesson.videoOffset = Math.round((RH.lesson.videoOffset - parseFloat(b.dataset.nudge) * (e.shiftKey ? 10 : 1)) * 100) / 100;
+      showOffset(); saveLesson();
+    }));
+    renderSound(); applyMix();
+  }
+
+  const n0 = (n) => RH.chart.original[n.index][0];
+  function saveMix() { const all = loadFretPrefs(); all.mix = RH.mix; saveFretPrefs(all); }
+  function saveLesson() { if (RH.chart && RH.chart.id) callNative("rhLessonSave", RH.chart.id, JSON.stringify(RH.lesson)); }
+
+  /** The chosen mode, or the nearest this chart can do. The choice itself is kept for the next song. */
+  function hearNow() {
+    const can = RHLesson.choices(RH.audio);
+    return can[RH.mix.hear] ? RH.mix.hear : RH.mix.hear === "me" ? "original" : "guide";
+  }
+  function applyMix() {
+    const g = RHLesson.levels(hearNow(), RH.mix, RH.audio);
+    callNative("rhMix", g.song, g.part, g.guide);
+    callNative("rhGuideTone", RH.mix.drive, RH.mix.tone, RH.mix.space);
+  }
+  function renderSound() {
+    const can = RHLesson.choices(RH.audio), now = hearNow();
+    document.querySelectorAll("#rhHear button").forEach((b) => {
+      const k = b.dataset.hear;
+      b.disabled = !can[k];
+      b.classList.toggle("on", k === now); b.setAttribute("aria-pressed", String(k === now));
+      b.title = can[k] ? "" : k === "me" ? "This song is one mixed recording, so the guitar can't be taken out. Import separated stems for that." : "This chart has no recording with it";
+    });
+    document.getElementById("rhGuideTone").hidden = now !== "guide" && now !== "both";
+  }
+
+  /** Go somewhere without counting the notes jumped over. */
+  function seek(t) {
+    if (!RH.chart) return;
+    t = clamp(t, 0, songLength());
+    if (RH.marks.size) saveRun();
+    RH.waitingForNote = null;
+    RH.jump = { to: t, until: performance.now() + 1500 };
+    startRun(Math.max(0, t - 0.01));
+    callNative("rhTransport", RH.wantPlay, t, 1.0);
+  }
+  const songLength = () => RH.chart ? Math.max(RH.chart.length || 0, (RH.chart.lastNoteEnd || 0) + 2) : 0;
+
+  /** Pause, move one note along, and sound it. */
+  function step(dir) {
+    if (!RH.plan || !RH.live) return;
+    const t = RHLesson.stepTime(RH.plan, hereNow(), dir);
+    if (t == null) return;
+    if (RH.wantPlay) setPlaying(false);
+    seek(t);
+    const m = RH.plan[RHCoach.momentIndex(RH.plan, t + 0.001)];
+    if (m) m.items.forEach((it) => callNative("rhPluck", it.string, it.note[2], (it.flags || 0) & ~7));
+  }
+
+  /* The whole song in one strip: waveform, sections, loop, playhead. */
+  function initOverview() {
+    const cv = document.getElementById("rhOverview");
+    let from = null, moved = false;
+    const at = (e) => { const r = cv.getBoundingClientRect(); return clamp((e.clientX - r.left) / r.width, 0, 1) * songLength(); };
+    cv.addEventListener("pointerdown", (e) => { if (!RH.chart) return; from = at(e); moved = false; try { cv.setPointerCapture(e.pointerId); } catch (err) { /* synthetic */ } });
+    cv.addEventListener("pointermove", (e) => {
+      if (from == null) return;
+      const t = at(e), px = Math.abs(t - from) / songLength() * cv.clientWidth;
+      if (px > 6) moved = true;
+      if (moved) setLoop(Math.min(from, t), Math.max(from, t));
+    });
+    const end = (e) => {
+      if (from == null) return;
+      const t = at(e); from = null;
+      if (!moved) { if (RH.loop.active && (t < RH.loop.a || t > RH.loop.b)) setLoop(null, null); seek(t); }
+      else if (RH.loop.b - RH.loop.a < 0.4) setLoop(null, null);
+      else seek(RH.loop.a);
+    };
+    cv.addEventListener("pointerup", end);
+    cv.addEventListener("pointercancel", () => { from = null; });
+  }
+
+  function drawOverview(pos) {
+    const len = songLength();
+    const clock = fmtTime(pos) + " / " + fmtTime(len), el = document.getElementById("rhClock");
+    if (el.textContent !== clock) el.textContent = clock;
+    const cv = document.getElementById("rhOverview"), ctx = cv.getContext("2d"), w = cv.width, h = cv.height, dpr = window.devicePixelRatio || 1;
+    ctx.clearRect(0, 0, w, h);
+    if (!RH.chart || !len) return;
+    const X = (t) => t / len * w, wave = RH.chart.wave || [], played = X(pos);
+    if (RH.loop.a != null && RH.loop.b != null) { ctx.fillStyle = RH.loop.active ? "rgba(255,210,63,0.22)" : "rgba(255,255,255,0.08)"; ctx.fillRect(X(RH.loop.a), 0, X(RH.loop.b) - X(RH.loop.a), h); }
+    if (wave.length) {
+      const bw = w / wave.length;
+      for (let i = 0; i < wave.length; i++) { const v = Math.max(0.03, wave[i]) * h * 0.46; ctx.fillStyle = i * bw < played ? "#5ec8b8" : "rgba(255,255,255,0.32)"; ctx.fillRect(i * bw, h / 2 - v, Math.max(1, bw * 0.75), v * 2); }
+    } else { // no recording: the notes themselves, high notes high
+      const [lo, hi] = chartNoteRange();
+      for (const n of RH.chart.notes) { ctx.fillStyle = n[0] < pos ? "#5ec8b8" : "rgba(255,255,255,0.45)"; ctx.fillRect(X(n[0]), h * (0.92 - 0.84 * (n[2] - lo) / Math.max(1, hi - lo)), Math.max(1.5 * dpr, X(n[1])), 2.5 * dpr); }
+    }
+    ctx.font = `600 ${11 * dpr}px sans-serif`; ctx.textAlign = "left";
+    for (const s of RH.chart.sections || []) { ctx.fillStyle = "rgba(255,255,255,0.3)"; ctx.fillRect(X(s[0]), 0, dpr, h); ctx.fillStyle = "rgba(255,255,255,0.85)"; ctx.fillText(s[1], X(s[0]) + 4 * dpr, 11 * dpr); }
+    ctx.fillStyle = "#ffd23f"; ctx.fillRect(played - dpr, 0, 2 * dpr, h);
+  }
+
+  /* Fixing notes */
+  function setEditing(on) {
+    RH.editing = on;
+    const b = document.getElementById("rhEdit");
+    b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); b.textContent = on ? "Done fixing" : "Fix notes";
+    document.getElementById("rhEditBar").hidden = !on;
+    if (!on) return;
+    if (RH.wantPlay) { setPlaying(false); callNative("rhTransport", false, RH.live ? RH.live.pos : 0, 1.0); }
+    if (RH.settings.view !== "3d") { const v = document.getElementById("rhView"); v.value = "3d"; v.dispatchEvent(new Event("change")); }
+  }
+  function momentHere() {
+    if (!RH.plan || !RH.live) return null;
+    const pos = hereNow(), i = RHCoach.momentIndex(RH.plan, pos + RH.settings.latencyMs / 1000 + 0.03), m = RH.plan[i];
+    return m && pos - m.t < Math.max(0.3, m.dur) ? m : null;
+  }
+  function noteHere(string) { return RHLesson.noteToMove(momentHere(), string == null ? 0 : string); }
+
+  /** A tap on the 3D neck: hear that fret, and while fixing, put the current note there. */
+  function tapNeck(string, fret) {
+    const tuning = currentTuning();
+    if (string >= tuning.length) return;
+    const midi = tuning[string] + fret;
+    callNative("rhPluck", string, midi, 0);
+    if (!RH.editing) { showToast(midiToName(midi) + " - " + describePosition({ string, fret }, tuning)); return; }
+    if (RH.wantPlay) return;
+    const n = noteHere(string);
+    if (!n) { showToast("Step to the note you want to change first", "error"); return; }
+    editNote(n, { t: n0(n), string, fret, midi });
+  }
+  function editNote(n, change) {
+    RH.undo.push(Object.assign({}, RH.lesson.edits));
+    if (RH.undo.length > 100) RH.undo.shift();
+    RH.lesson.edits = Object.assign({}, RH.lesson.edits, { [n.index]: change });
+    editsChanged();
+  }
+  function editsChanged() {
+    RH.marks = new Map(); // the notes are new objects; this run isn't a score any more
+    if (RH.session) RH.session.judged.clear();
+    useNotes(); rebuildPlan(); saveLesson();
+  }
+  function drawEditHint(ctx, w, h, pos) {
+    const dpr = window.devicePixelRatio || 1, n = noteHere(), count = Object.keys(RH.lesson.edits).length;
+    const text = (n ? "Tap the neck where this note should be: now " + midiToName(n[2]) : "Use the Note buttons to reach the note to fix") + (count ? "   (" + count + (count === 1 ? " fix)" : " fixes)") : "");
+    ctx.font = `600 ${13 * dpr}px sans-serif`; ctx.textAlign = "center";
+    const tw = ctx.measureText(text).width + 22 * dpr, y = (RH.settings.view === "3d" ? h * (1 - TAB_PART) : h) - 34 * dpr;
+    ctx.fillStyle = "#ffd23f"; roundRect(ctx, w / 2 - tw / 2, y, tw, 26 * dpr, 8 * dpr); ctx.fill();
+    ctx.fillStyle = "#1a1408"; ctx.fillText(text, w / 2, y + 17.5 * dpr);
+  }
+
+  /* Video. The plugin's page address can't seek inside a file, so it's fetched whole and played from memory. */
+  function closeVideo() {
+    const v = document.getElementById("rhVideoEl");
+    v.pause(); v.removeAttribute("src"); v.load();
+    if (RH.video) URL.revokeObjectURL(RH.video.url);
+    RH.video = null;
+    document.getElementById("rhVideo").hidden = true;
+    document.getElementById("rhVideoAdd").hidden = false;
+  }
+  async function openVideo(picked) {
+    closeVideo();
+    const id = RH.chart.id, info = await callNative("rhVideoInfo", id);
+    if (!info || !RH.chart || RH.chart.id !== id) return;
+    if (!info.found) { showToast("The video for this song has moved: " + info.name, "error"); return; }
+    if (info.tooBig) { showToast(info.name + " is over 400 MB. Export a smaller copy and add that.", "error"); return; }
+    try {
+      const res = await fetch("rhvideo/" + encodeURIComponent(id));
+      if (!res.ok) throw new Error("status " + res.status);
+      const url = URL.createObjectURL(await res.blob());
+      if (!RH.chart || RH.chart.id !== id) { URL.revokeObjectURL(url); return; }
+      const v = document.getElementById("rhVideoEl");
+      RH.video = { url };
+      v.onerror = () => { if (RH.video) { closeVideo(); showToast("Couldn't play " + info.name + ". Try an MP4.", "error"); } };
+      v.src = url;
+      document.getElementById("rhVideo").hidden = false; document.getElementById("rhVideoAdd").hidden = true;
+      showOffset();
+      if (picked) showToast("Line it up with - and +. Hold Shift for a whole second.", "success");
+    } catch (e) { console.error("video:", e); showToast("Couldn't open " + info.name, "error"); }
+  }
+  function showOffset() {
+    const o = RH.lesson.videoOffset;
+    document.getElementById("rhVideoOffset").textContent = Math.abs(o) < 0.005 ? "in time" : Math.abs(o).toFixed(1) + "s " + (o < 0 ? "later" : "earlier");
+  }
+  function syncVideo(pos) {
+    const v = document.getElementById("rhVideoEl");
+    if (!RH.video || !(v.duration > 0) || v.seeking) return;
+    const s = RHLesson.videoSync(pos, RH.lesson.videoOffset, RH.settings.rate, v.currentTime, v.duration, !!RH.live.playing);
+    if (s.seek) v.currentTime = s.time;
+    if (s.run) { v.playbackRate = clamp(s.rate, 0.25, 2); if (v.paused) v.play().catch(() => { /* the next frame tries again */ }); }
+    else if (!v.paused) v.pause();
+  }
+
   /* ---------------- songs / charts ---------------- */
 
   function refreshCharts() {
@@ -1579,23 +1844,22 @@
 
   function loadChart(id) {
     document.getElementById("rhChartTitle").textContent = "Loading...";
-    callNative("rhLoadChart", id, RH.settings.hearPart, RH.settings.rate).then((chart) => {
+    Promise.all([callNative("rhLoadChart", id, RH.settings.hearPart, RH.settings.rate), callNative("rhLessonLoad", id)]).then(([chart, lessonText]) => {
       if (!chart) { showToast("Could not load chart", "error"); return; }
       RH.chart = chart;
       chart.id = chart.id || id;
-      chart.lastNoteEnd = RHCoach.lastTime(chart.notes || []);
+      chart.original = chart.notes || [];
+      chart.lastNoteEnd = RHCoach.lastTime(chart.original);
       RH.session = newSession();
       RH.marks = new Map(); RH.runFrom = 0; RH.lastPos = 0; RH.assisted = false; RH.waitingForNote = null;
       setPlaying(false); setLoop(null, null);
       document.getElementById("rhResults").hidden = true;
-      const tuned = currentTuning();
-      if (chart.reach) { // wrong-octave slips below the lowest string can't be played, so they aren't scored
-        const playable = chart.notes.filter((n) => n[2] >= tuned[0]);
-        chart.leftOut = chart.notes.length - playable.length;
-        chart.notes = playable;
-        chart.lastNoteEnd = RHCoach.lastTime(playable);
-      }
+      RH.lesson = RHLesson.read(lessonText); RH.undo = []; setEditing(false);
+      RH.audio = { backing: !!chart.backingLoaded, part: !!chart.partLoaded };
+      useNotes();
       rebuildPlan();
+      renderSound(); applyMix();
+      openVideo(false);
       const diff = RH.plan ? RHCoach.difficulty(RH.plan) : null;
       document.getElementById("rhChartTitle").textContent = chart.title + " (" + (chart.instrument || "") + ")"
         + (chart.reach ? " - tuned to " + chart.reach.name + (chart.leftOut ? " (" + chart.leftOut + " unplayably low notes left out)" : "") : "")
@@ -1604,6 +1868,18 @@
       showToast("Loaded " + chart.title, "success");
       selectSubnav("play");
     });
+  }
+
+  /** Your fixes on top of the chart, minus anything this tuning can't reach. */
+  function useNotes() {
+    const chart = RH.chart;
+    chart.notes = chart.original;
+    const tuned = currentTuning();
+    const mine = RHLesson.applyEdits(chart.original, RH.lesson.edits, tuned);
+    // Wrong-octave slips below the lowest string can't be played, so they aren't scored.
+    chart.notes = chart.reach ? mine.filter((n) => n[2] >= tuned[0]) : mine;
+    chart.leftOut = mine.length - chart.notes.length;
+    chart.lastNoteEnd = RHCoach.lastTime(chart.notes);
   }
 
   function selectSubnav(name) {
@@ -1615,8 +1891,11 @@
     document.getElementById("rhImportFile").addEventListener("click", () => {
       promptModal("Instrument for this import", "e.g. guitar", (instrument) => {
         callNative("rhImport", "file", instrument || "guitar").then((res) => {
-          if (res && res.ok) { showToast("Imported - analyzing...", "success"); refreshCharts(); }
-          else showToast("Import cancelled or failed", "error");
+          if (!res) return; // cancelled
+          if (res.error) { showToast(res.error, "error"); return; }
+          showToast("Ready to practice: " + (res.title || "your song"), "success");
+          refreshCharts();
+          if (res.id) loadChart(res.id);
         });
       });
     });
@@ -1633,8 +1912,11 @@
     document.getElementById("rhImportFolder").addEventListener("click", () => {
       promptModal("Instrument for this import", "e.g. guitar", (instrument) => {
         callNative("rhImport", "folder", instrument || "guitar").then((res) => {
-          if (res && res.ok) { showToast("Imported song folder - analyzing...", "success"); refreshCharts(); }
-          else showToast("Import cancelled or failed", "error");
+          if (!res) return; // cancelled
+          if (res.error) { showToast(res.error, "error"); return; }
+          const n = (res.charts || []).length;
+          showToast(n ? "Ready to practice: " + n + (n === 1 ? " part" : " parts") : "No parts with enough notes in that folder", n ? "success" : "error");
+          refreshCharts();
         });
       });
     });
@@ -1867,6 +2149,7 @@
     buildRoot();
     initSubnav();
     initPlayControls();
+    initLesson();
     initSongsControls();
     initRocksmith();
     initArcade();

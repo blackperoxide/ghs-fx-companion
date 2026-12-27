@@ -6,6 +6,7 @@
 #include <juce_events/juce_events.h>
 #include <atomic>
 #include <mutex>
+#include "GuideGuitar.h"
 
 /**
  * Riff House: the play-along / practice side of GHS FX Companion.
@@ -29,8 +30,16 @@ namespace RiffHouse
 {
     juce::File rootFolder();   // ~/Music/GHS/RiffHouse
     juce::File chartsFolder(); // ~/Music/GHS/RiffHouse/Charts
+    juce::File lessonsFolder(); // ~/Music/GHS/RiffHouse/Lessons (your fixes to a chart, and which video goes with it)
     juce::File inboxFolder();  // ~/Music/GHS/Inbox
     juce::File journalFolder(); // ~/Music/GHS/RiffHouse/Journal (practice log + program journal)
+
+    // Your changes to a chart (JSON written by the Play tab) and the video that goes with it.
+    juce::String loadLesson(const juce::String& id);
+    bool saveLesson(const juce::String& id, const juce::String& json);
+    juce::File videoFor(const juce::String& id);
+    bool setVideoFor(const juce::String& id, const juce::File& video); // an empty File takes it away
+    bool isVideo(const juce::File& f);
 
     /** YIN pitch estimate in Hz (0 if unvoiced). clarity is 1 - aperiodicity (0..1). */
     float detectPitchYin(const float* x, int n, double sampleRate, float& clarity, float minHz = 38.0f, float maxHz = 1400.0f);
@@ -74,10 +83,20 @@ namespace RiffHouse
         void importArrangementAsync(const juce::File& fileOrFolder, std::function<void(juce::var)> onDone);
 
         juce::var listCharts();
-        /** Returns the chart JSON and loads its backing (minus the part, unless hearPart). */
+        /** Returns the chart JSON and loads its audio: the backing, and (if hearPart) the recorded part as its
+            own track so its level can change while playing. Adds backingLoaded, partLoaded, length and wave (0-1 peaks). */
         void loadChartAsync(const juce::String& id, bool hearPart, double rate, std::function<void(juce::var)> onDone);
 
+        /** The gain argument is unused; levels come from setMix. */
         void setTransport(bool playing, double positionSec, float gain);
+
+        /** Levels for the song without the part, the recorded part, and the guide guitar. */
+        void setMix(float song, float part, float guide) noexcept;
+        void setGuideTone(float drive, float tone, float space) noexcept;
+        /** Rows of [time, length, midi, string, flags, slideTo], in chart seconds. */
+        void setGuideNotes(const juce::var& rows);
+        /** Sounds one string now, whatever the guide's level is (tapping the neck, stepping through notes). */
+        void pluck(int string, float midi, int flags) noexcept;
         void setRateAsync(double rate, std::function<void()> onDone);
 
         /** Apollo/Console-style zero-latency monitoring: plugin outputs only the backing, never your dry/wet input. */
@@ -100,7 +119,9 @@ namespace RiffHouse
                                   const juce::StringArray& backing, const juce::String& part);
         bool readMono(const juce::File& f, juce::AudioBuffer<float>& out, double& sr);
         bool writeWav(const juce::File& f, const float* data, int n, double sr);
-        void installBacking(juce::AudioBuffer<float>&& raw, double sr);
+        void resampleToHost(juce::AudioBuffer<float>& raw, double sr) const;
+        bool mixFiles(const juce::StringArray& paths, int channels, juce::AudioBuffer<float>& out, double& sr);
+        void renderGuide(juce::AudioBuffer<float>& buffer, double chartPos, bool running) noexcept;
 
         juce::AudioFormatManager formats;
 
@@ -131,12 +152,26 @@ namespace RiffHouse
         // backing
         juce::SpinLock backingLock;
         juce::AudioBuffer<float> backingRaw, backingPlay; // raw at file rate (resampled to host rate), play = stretched
-        double backingRate = 1.0;
+        juce::AudioBuffer<float> partRaw, partPlay;       // the recorded part, mono, same treatment
+        std::atomic<double> backingRate { 1.0 };
         std::atomic<double> silentSeconds { 0.0 }; // how long a chart without audio runs for (chart time)
         std::atomic<bool> playing { false };
         std::atomic<juce::int64> playPos { 0 };
-        std::atomic<float> backingGain { 0.8f };
+        std::atomic<float> backingGain { 1.0f }, partGain { 1.0f }, guideGain { 0.0f };
+        float backingNow = 1.0f, partNow = 1.0f, guideNow = 0.0f, tapLevel = 0.0f; // audio thread: levels glide, so switching never clicks
+
+        // guide guitar - notes swap under backingLock; the synth itself belongs to the audio thread
+        GuideGuitar guide;
+        std::vector<GuideNote> guideNotes;
+        std::atomic<float> guideDrive { 0.35f }, guideTone { 0.5f }, guideSpace { 0.2f };
+        std::atomic<bool> guideStop { false };
+        juce::AudioBuffer<float> guideBuf;
+        struct Pluck { int string, flags; float midi; };
+        juce::AbstractFifo pluckFifo { 32 };
+        std::array<Pluck, 32> plucks {};
         std::atomic<bool> busy { false };
+        std::mutex audioJob;
+        std::atomic<int> audioAsk { 0 };
         std::atomic<bool> monitorExternally { false };
 
         // MIDI CC from any controller (pedal, knobs, pads) - the UI does "MIDI learn" for game actions & rack control

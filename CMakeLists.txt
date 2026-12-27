@@ -104,6 +104,7 @@ juce_add_binary_data(GHSFXCompanionData
         Resources/webui/style.css
         Resources/webui/app.js
         Resources/webui/rh-coach.js
+        Resources/webui/rh-lesson.js
         Resources/webui/rh-stage.js
         Resources/webui/rh-3d.js
         Resources/webui/three.module.min.js

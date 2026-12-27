@@ -1,5 +1,6 @@
 #include "RiffHouseEngine.h"
 #include "ArrangementImport.h"
+#include "CloudFile.h"
 
 namespace RiffHouse
 {
@@ -12,6 +13,56 @@ juce::File rootFolder()
 }
 juce::File chartsFolder() { auto f = rootFolder().getChildFile("Charts"); f.createDirectory(); return f; }
 juce::File journalFolder() { auto f = rootFolder().getChildFile("Journal"); f.createDirectory(); return f; }
+juce::File lessonsFolder() { auto f = rootFolder().getChildFile("Lessons"); f.createDirectory(); return f; }
+
+// Per-song extras, keyed by chart id. The chart file itself is never rewritten.
+static juce::File lessonFile(const juce::String& id, const char* ending)
+{
+    const auto name = juce::File::createLegalFileName(id).trimCharactersAtStart(".");
+    return name.isEmpty() ? juce::File() : lessonsFolder().getChildFile(name + ending);
+}
+juce::String loadLesson(const juce::String& id)
+{
+    const auto f = lessonFile(id, ".lesson.json");
+    return f.existsAsFile() ? f.loadFileAsString() : juce::String();
+}
+bool saveLesson(const juce::String& id, const juce::String& json)
+{
+    const auto f = lessonFile(id, ".lesson.json");
+    if (f == juce::File() || !juce::JSON::parse(json).isObject()) return false;
+    juce::TemporaryFile tf(f);
+    return tf.getFile().replaceWithText(json) && tf.overwriteTargetFileWithTemporary();
+}
+juce::File videoFor(const juce::String& id)
+{
+    const auto f = lessonFile(id, ".video.txt");
+    const auto path = f.existsAsFile() ? f.loadFileAsString().trim() : juce::String();
+    return juce::File::isAbsolutePath(path) ? juce::File(path) : juce::File();
+}
+bool setVideoFor(const juce::String& id, const juce::File& video)
+{
+    const auto f = lessonFile(id, ".video.txt");
+    if (f == juce::File()) return false;
+    return video == juce::File() ? f.deleteFile() : f.replaceWithText(video.getFullPathName());
+}
+bool isVideo(const juce::File& f) { return f.hasFileExtension("mp4;mov;m4v"); }
+
+/** The sound of a video, as an audio file next to the charts. Empty file if it can't be read. */
+static juce::File soundOf(const juce::File& video)
+{
+   #if JUCE_MAC
+    auto dir = rootFolder().getChildFile("Audio"); dir.createDirectory();
+    const auto out = dir.getNonexistentChildFile(juce::File::createLegalFileName(video.getFileNameWithoutExtension()), ".m4a", false);
+    juce::ChildProcess p; // Apple's own converter, part of macOS
+    if (p.start(juce::StringArray { "/usr/bin/avconvert", "--preset", "PresetAppleM4A", "--source", video.getFullPathName(), "--output", out.getFullPathName() })
+        && p.waitForProcessToFinish(180000) && out.existsAsFile() && out.getSize() > 1000)
+        return out;
+    out.deleteFile();
+   #else
+    juce::ignoreUnused(video);
+   #endif
+    return {};
+}
 juce::File inboxFolder()
 {
     auto f = juce::File::getSpecialLocation(juce::File::userMusicDirectory).getChildFile("GHS").getChildFile("Inbox");
@@ -185,8 +236,13 @@ Engine::~Engine()
     pool.removeAllJobs(true, 5000);
 }
 
-void Engine::prepare(double sr, int)
+void Engine::prepare(double sr, int maxBlock)
 {
+    {
+        const juce::SpinLock::ScopedLockType l(backingLock);
+        guide.prepare(sr);
+        guideBuf.setSize(2, juce::jmax(64, maxBlock));
+    }
     if (sr == sampleRate && ring != nullptr) return;
     sampleRate = sr;
     ringSize = (int) (sr * 60.0);
@@ -238,26 +294,109 @@ void Engine::processInput(const juce::AudioBuffer<float>& buffer, const juce::Mi
 
 void Engine::renderBacking(juce::AudioBuffer<float>& buffer) noexcept
 {
-    if (!playing.load()) return;
     const juce::SpinLock::ScopedTryLockType lock(backingLock);
     if (!lock.isLocked()) return;
 
-    auto pos = playPos.load();
+    const auto pos = playPos.load();
     const int n = buffer.getNumSamples();
-    if (backingPlay.getNumSamples() == 0)
-    {
-        // No audio with this chart: the notes still have to move, so keep time in silence.
-        if (pos >= (juce::int64) (silentSeconds.load() / backingRate * sampleRate)) { playing = false; return; }
-        playPos = pos + n;
-        return;
-    }
-    const int avail = (int) juce::jmin((juce::int64) n, (juce::int64) backingPlay.getNumSamples() - pos);
-    if (avail <= 0) { playing = false; return; }
+    const double rate = backingRate.load();
+    const double chartPos = (double) pos / sampleRate * rate;
 
-    const float g = backingGain.load();
+    // Levels move over the block rather than jumping.
+    const float song0 = backingNow, part0 = partNow;
+    backingNow = backingGain.load(); partNow = partGain.load();
+
+    if (!playing.load()) { renderGuide(buffer, chartPos, false); return; }
+
+    const auto audioLen = (juce::int64) juce::jmax(backingPlay.getNumSamples(), partPlay.getNumSamples());
+    // No audio with this chart: the notes still have to move, so keep time for as long as they last.
+    const auto end = audioLen > 0 ? audioLen : (juce::int64) (silentSeconds.load() / rate * sampleRate);
+    if (pos >= end) { playing = false; renderGuide(buffer, chartPos, false); return; }
+
+    auto add = [&](const juce::AudioBuffer<float>& from, float g0, float g1)
+    {
+        const int avail = (int) juce::jmin((juce::int64) n, (juce::int64) from.getNumSamples() - pos);
+        if (avail <= 0 || (g0 <= 0 && g1 <= 0)) return;
+        for (int c = 0; c < buffer.getNumChannels(); ++c)
+            buffer.addFromWithRamp(c, 0, from.getReadPointer(c % from.getNumChannels(), (int) pos), avail, g0, g1);
+    };
+    if (backingPlay.getNumSamples() > 0) add(backingPlay, song0, backingNow);
+    if (partPlay.getNumSamples() > 0) add(partPlay, part0, partNow);
+    renderGuide(buffer, chartPos, true);
+
+    auto expected = pos; // a jump asked for while this block was playing wins
+    playPos.compare_exchange_strong(expected, pos + n);
+}
+
+void Engine::renderGuide(juce::AudioBuffer<float>& buffer, double chartPos, bool running) noexcept
+{
+    const int n = buffer.getNumSamples();
+    if (guideStop.exchange(false)) guide.damp();
+    guide.setTone(guideDrive.load(), guideTone.load(), guideSpace.load());
+    const float level = guideGain.load();
+    bool tapped = false;
+    {
+        int s1, n1, s2, n2;
+        pluckFifo.prepareToRead(pluckFifo.getNumReady(), s1, n1, s2, n2);
+        auto hit = [&](int at) { const auto& p = plucks[(size_t) at]; guide.noteOn(p.string, p.midi, p.flags, sampleRate * 0.9, 0); tapped = true; };
+        for (int i = 0; i < n1; ++i) hit(s1 + i);
+        for (int i = 0; i < n2; ++i) hit(s2 + i);
+        pluckFifo.finishedRead(n1 + n2);
+    }
+    if (tapped) tapLevel = 1.0f;
+    const bool notes = running && level > 0 && !guideNotes.empty();
+    if (!notes && guide.silent()) { tapLevel = 0; return; }
+    if (guideBuf.getNumSamples() < n) return; // host broke its own block size promise
+
+    guideBuf.clear(0, 0, n); guideBuf.clear(1, 0, n);
+    auto* l = guideBuf.getWritePointer(0); auto* r = guideBuf.getWritePointer(1);
+    int done = 0;
+    if (notes)
+    {
+        const double rate = backingRate.load(), perSample = rate / sampleRate, until = chartPos + n * perSample;
+        auto it = std::lower_bound(guideNotes.begin(), guideNotes.end(), chartPos, [](const GuideNote& g, double t) { return g.t < t; });
+        for (; it != guideNotes.end() && it->t < until; ++it)
+        {
+            const int at = juce::jlimit(done, n, (int) ((it->t - chartPos) / perSample));
+            guide.render(l + done, r + done, at - done, 1.0f);
+            done = at;
+            guide.noteOn(it->string, it->midi, it->flags, it->dur / perSample, it->slideTo);
+        }
+    }
+    guide.render(l + done, r + done, n - done, 1.0f);
+
+    const float g = running ? level : juce::jmax(level, tapLevel * 0.7f);
     for (int c = 0; c < buffer.getNumChannels(); ++c)
-        buffer.addFrom(c, 0, backingPlay, c % backingPlay.getNumChannels(), (int) pos, avail, g);
-    playPos = pos + n;
+        buffer.addFromWithRamp(c, 0, guideBuf.getReadPointer(juce::jmin(c, 1)), n, guideNow, g);
+    guideNow = g;
+}
+
+void Engine::setMix(float song, float part, float guideLevel) noexcept
+{
+    backingGain = juce::jlimit(0.0f, 1.5f, song); partGain = juce::jlimit(0.0f, 1.5f, part); guideGain = juce::jlimit(0.0f, 1.5f, guideLevel);
+}
+
+void Engine::setGuideTone(float d, float t, float sp) noexcept { guideDrive = d; guideTone = t; guideSpace = sp; }
+
+void Engine::setGuideNotes(const juce::var& rows)
+{
+    std::vector<GuideNote> made;
+    if (auto* list = rows.getArray())
+        for (auto& row : *list)
+            if (row.size() >= 6)
+                made.push_back({ (double) row[0], (double) row[1], (float) (double) row[2], (int) row[3], (int) row[4], (float) (double) row[5] });
+    std::stable_sort(made.begin(), made.end(), [](const GuideNote& a, const GuideNote& b) { return a.t < b.t; });
+    const juce::SpinLock::ScopedLockType l(backingLock);
+    guideNotes.swap(made); // the old list is freed after the lock is gone
+}
+
+void Engine::pluck(int string, float midi, int flags) noexcept
+{
+    int s1, n1, s2, n2;
+    pluckFifo.prepareToWrite(1, s1, n1, s2, n2);
+    if (n1 + n2 < 1) return;
+    plucks[(size_t) (n1 > 0 ? s1 : s2)] = { string, flags, midi };
+    pluckFifo.finishedWrite(1);
 }
 
 void Engine::run()
@@ -401,6 +540,7 @@ namespace
 
 bool Engine::readMono(const juce::File& f, juce::AudioBuffer<float>& out, double& sr)
 {
+    if (CloudFile::isPlaceholder(f)) CloudFile::fetch(f); // iCloud "Optimize Storage"
     std::unique_ptr<juce::AudioFormatReader> r(formats.createReaderFor(f));
     if (r == nullptr) return false;
     const int len = (int) juce::jmin(r->lengthInSamples, (juce::int64) (r->sampleRate * 60 * 15));
@@ -649,17 +789,21 @@ void Engine::importAudioAsync(const juce::File& file, const juce::String& instru
         juce::AudioBuffer<float> mono;
         double sr = 0;
         juce::var result;
-        if (!readMono(file, mono, sr))
+        const bool video = isVideo(file);
+        if (video && CloudFile::isPlaceholder(file)) CloudFile::fetch(file);
+        const auto sound = video ? soundOf(file) : file; // a clip of you playing: learn it from its sound, keep its picture
+        if (sound == juce::File() || !readMono(sound, mono, sr))
         {
             auto* o = new juce::DynamicObject();
-            o->setProperty("error", "Couldn't read " + file.getFileName() + ". Try WAV or AIFF.");
+            o->setProperty("error", "Couldn't read " + file.getFileName() + (video ? ". It may have no sound." : ". Try WAV or AIFF."));
             result = juce::var(o);
         }
         else
         {
             auto chart = transcribeBuffer(mono, sr, file.getFileNameWithoutExtension(), instrument,
-                                          juce::StringArray { file.getFullPathName() }, {}, "audio");
+                                          juce::StringArray { sound.getFullPathName() }, {}, "audio");
             chart.getDynamicObject()->setProperty("id", saveChart(chart));
+            if (video) setVideoFor(chart["id"].toString(), file);
             result = chart;
         }
         busy = false;
@@ -838,26 +982,43 @@ juce::var Engine::listCharts()
     return out;
 }
 
-void Engine::installBacking(juce::AudioBuffer<float>&& raw, double sr)
+void Engine::resampleToHost(juce::AudioBuffer<float>& raw, double sr) const
 {
-    // resample to host rate once, so playback is a plain copy
-    if (std::abs(sr - sampleRate) > 1)
+    // once, so playback is a plain copy
+    if (sr <= 0 || std::abs(sr - sampleRate) <= 1 || raw.getNumSamples() == 0) return;
+    const double ratio = sr / sampleRate;
+    const int outN = (int) (raw.getNumSamples() / ratio);
+    juce::AudioBuffer<float> rs(raw.getNumChannels(), outN);
+    for (int c = 0; c < raw.getNumChannels(); ++c)
     {
-        const double ratio = sr / sampleRate;
-        const int outN = (int) (raw.getNumSamples() / ratio);
-        juce::AudioBuffer<float> rs(raw.getNumChannels(), outN);
-        for (int c = 0; c < raw.getNumChannels(); ++c)
-        {
-            juce::LagrangeInterpolator li;
-            li.process(ratio, raw.getReadPointer(c), rs.getWritePointer(c), outN);
-        }
-        raw = std::move(rs);
+        juce::LagrangeInterpolator li;
+        li.process(ratio, raw.getReadPointer(c), rs.getWritePointer(c), outN);
     }
-    auto stretched = timeStretch(raw, backingRate);
-    const juce::SpinLock::ScopedLockType l(backingLock);
-    backingRaw = std::move(raw);
-    backingPlay = std::move(stretched);
-    playPos = 0;
+    raw = std::move(rs);
+}
+
+/** Sums the files into one buffer at the host's rate. False if none could be read. */
+bool Engine::mixFiles(const juce::StringArray& paths, int channels, juce::AudioBuffer<float>& out, double& sr)
+{
+    bool any = false;
+    for (auto& path : paths)
+    {
+        const juce::File f(path);
+        if (CloudFile::isPlaceholder(f)) CloudFile::fetch(f); // iCloud "Optimize Storage"
+        std::unique_ptr<juce::AudioFormatReader> r(formats.createReaderFor(f));
+        if (r == nullptr) continue;
+        const int len = (int) juce::jmin(r->lengthInSamples, (juce::int64) (r->sampleRate * 900));
+        juce::AudioBuffer<float> b(2, len);
+        r->read(&b, 0, len, 0, true, true);
+        if (channels == 1) { b.applyGain(0.5f); b.addFrom(0, 0, b, 1, 0, len); b.setSize(1, len, true); }
+        resampleToHost(b, r->sampleRate);
+        const int n = b.getNumSamples();
+        if (out.getNumSamples() < n) out.setSize(channels, n, true, true);
+        for (int c = 0; c < channels; ++c) out.addFrom(c, 0, b, c, 0, n);
+        any = true;
+    }
+    sr = sampleRate;
+    return any;
 }
 
 void Engine::loadChartAsync(const juce::String& id, bool hearPart, double rate, std::function<void(juce::var)> onDone)
@@ -865,33 +1026,53 @@ void Engine::loadChartAsync(const juce::String& id, bool hearPart, double rate, 
     playing = false;
     busy = true;
     backingRate = juce::jlimit(0.4, 1.5, rate);
+    ++audioAsk;
     pool.addJob([this, id, hearPart, onDone]
     {
+        const std::lock_guard<std::mutex> one(audioJob); // loading and re-stretching never overlap
         auto chart = juce::JSON::parse(chartsFolder().getChildFile(id + ".riffchart.json"));
         juce::StringArray files;
-        for (auto& b : *chart["backing"].getArray()) files.add(b.toString());
-        if (hearPart && chart["part"].toString().isNotEmpty()) files.add(chart["part"].toString());
+        if (auto* list = chart["backing"].getArray()) for (auto& b : *list) files.add(b.toString());
+        const auto partPath = chart["part"].toString();
 
-        juce::AudioBuffer<float> mix;
+        juce::AudioBuffer<float> mix, part;
         double sr = 0;
-        for (auto& path : files)
-        {
-            std::unique_ptr<juce::AudioFormatReader> r(formats.createReaderFor(juce::File(path)));
-            if (r == nullptr) continue;
-            if (sr == 0) sr = r->sampleRate;
-            const int len = (int) juce::jmin(r->lengthInSamples, (juce::int64) (r->sampleRate * 900));
-            juce::AudioBuffer<float> b(2, len);
-            r->read(&b, 0, len, 0, true, true);
-            if (mix.getNumSamples() < len) mix.setSize(2, len, true, true);
-            for (int c = 0; c < 2; ++c) mix.addFrom(c, 0, b, c, 0, len);
-        }
+        const bool haveMix = mixFiles(files, 2, mix, sr);
+        const bool havePart = hearPart && partPath.isNotEmpty() && mixFiles({ partPath }, 1, part, sr);
         double lastNote = 0;
         if (auto* notes = chart["notes"].getArray())
             for (auto& note : *notes) lastNote = juce::jmax(lastNote, (double) note[0] + (double) note[1]);
         silentSeconds = lastNote + 2.0;
-        if (mix.getNumSamples() > 0) installBacking(std::move(mix), sr);
-        else { const juce::SpinLock::ScopedLockType l(backingLock); backingPlay.setSize(0, 0); backingRaw.setSize(0, 0); playPos = 0; }
-        if (auto* o = chart.getDynamicObject()) { o->setProperty("id", id); o->setProperty("backingLoaded", mix.getNumSamples() > 0); }
+
+        // The picture of the song: the part on its own if there is one, else the whole mix.
+        const auto& seen = havePart ? part : mix;
+        juce::Array<juce::var> wave;
+        const int len = seen.getNumSamples(), bins = len > 0 ? 700 : 0;
+        float top = 0.001f;
+        std::vector<float> peaks;
+        for (int i = 0; i < bins; ++i)
+        {
+            const int from = (int) ((juce::int64) len * i / bins), to = (int) ((juce::int64) len * (i + 1) / bins);
+            peaks.push_back(seen.getMagnitude(from, juce::jmax(1, to - from)));
+            top = juce::jmax(top, peaks.back());
+        }
+        for (auto v : peaks) wave.add(std::round(v / top * 100.0f) / 100.0f);
+
+        auto mixPlay = timeStretch(mix, backingRate), partStretched = timeStretch(part, backingRate);
+        const double audioLen = juce::jmax(mix.getNumSamples(), part.getNumSamples()) / sampleRate;
+        {
+            const juce::SpinLock::ScopedLockType l(backingLock);
+            std::swap(backingRaw, mix); std::swap(backingPlay, mixPlay);
+            std::swap(partRaw, part); std::swap(partPlay, partStretched);
+            guideNotes.clear();
+            playPos = 0;
+        }
+        guideStop = true;
+        if (auto* o = chart.getDynamicObject())
+        {
+            o->setProperty("id", id); o->setProperty("backingLoaded", haveMix); o->setProperty("partLoaded", havePart);
+            o->setProperty("length", audioLen > 0 ? audioLen : silentSeconds.load()); o->setProperty("wave", wave);
+        }
         busy = false;
         juce::MessageManager::callAsync([onDone, chart] { onDone(chart); });
     });
@@ -899,7 +1080,8 @@ void Engine::loadChartAsync(const juce::String& id, bool hearPart, double rate, 
 
 void Engine::setTransport(bool shouldPlay, double positionSec, float gain)
 {
-    backingGain = gain;
+    juce::ignoreUnused(gain);
+    guideStop = true;
     playPos = (juce::int64) (juce::jmax(0.0, positionSec) / backingRate * sampleRate);
     playing = shouldPlay;
 }
@@ -907,17 +1089,19 @@ void Engine::setTransport(bool shouldPlay, double positionSec, float gain)
 void Engine::setRateAsync(double rate, std::function<void()> onDone)
 {
     rate = juce::jlimit(0.4, 1.5, rate);
+    const int ask = ++audioAsk; // dragging the speed slider asks many times: only the last one counts
     if (std::abs(rate - backingRate) < 1e-3) { if (onDone) onDone(); return; }
     busy = true;
-    pool.addJob([this, rate, onDone]
+    pool.addJob([this, rate, onDone, ask]
     {
-        juce::AudioBuffer<float> raw;
-        { const juce::SpinLock::ScopedLockType l(backingLock); raw = backingRaw; }
-        auto stretched = timeStretch(raw, rate);
+        const std::lock_guard<std::mutex> one(audioJob);
+        if (ask != audioAsk.load()) { if (onDone) juce::MessageManager::callAsync(onDone); return; }
+        // audioJob guards the raw buffers; the audio thread never reads them.
+        auto stretched = timeStretch(backingRaw, rate), partStretched = timeStretch(partRaw, rate);
         {
             const juce::SpinLock::ScopedLockType l(backingLock);
             const double chartPos = (double) playPos.load() / sampleRate * backingRate;
-            backingPlay = std::move(stretched);
+            std::swap(backingPlay, stretched); std::swap(partPlay, partStretched);
             backingRate = rate;
             playPos = (juce::int64) (chartPos / rate * sampleRate);
         }

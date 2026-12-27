@@ -115,6 +115,8 @@
     mesh(new THREE.BoxGeometry(2.6, 8, 0.8), metal, BRIDGE_X - 0.6, 0, -0.35);
     [[-25, -10.2], [-29.6, -9.2]].forEach(([x, y]) => { const k = mesh(new THREE.CylinderGeometry(1.05, 1.2, 1.2, 22), dark, x, y, -0.2); k.rotation.x = Math.PI / 2; });
 
+    // Glowing dots: where the notes are when the hands are hidden, and where you just tapped.
+    S.dots = Array.from({ length: n + 1 }, () => { const d = new THREE.Mesh(new THREE.SphereGeometry(0.62, 20, 14), new THREE.MeshBasicMaterial({ color: 0x7ff0dc, transparent: true, depthTest: false })); d.scale.z = 0.5; d.renderOrder = 5; d.visible = false; S.guitar.add(d); return d; });
     S.str = [];
     for (let s = 0; s < n; s++) {
       const y0 = stringY(s, NUT_X), y1 = stringY(s, BRIDGE_X), r = (n === 4 ? 0.1 : 0.062) - s * (n === 4 ? 0.014 : 0.008);
@@ -214,10 +216,16 @@
     const pts = new Map(); let spread = 0;
     const zoom = (k) => { S.goal = S.goal && !S.user ? { offset: S.offset.clone(), at: S.at.clone(), up: S.up.clone() } : S.goal; S.user = true; const o = S.goal ? S.goal.offset : S.offset; o.multiplyScalar(k); o.setLength(Math.max(9, Math.min(140, o.length()))); };
     el.addEventListener("pointerdown", (e) => { pts.set(e.pointerId, [e.clientX, e.clientY]); try { el.setPointerCapture(e.pointerId); } catch (err) { /* synthetic events */ } });
-    const up = (e) => { pts.delete(e.pointerId); spread = 0; };
+    let down = null; // a press that doesn't travel is a tap on the neck
+    el.addEventListener("pointerdown", (e) => { down = pts.size === 1 && e.button === 0 ? [e.clientX, e.clientY] : null; });
+    const up = (e) => {
+      if (e.type === "pointerup" && down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5) { const p = spotAt(e.clientX, e.clientY); if (p && S.tap) { S.tapped = { ...p, at: performance.now() }; S.tap(p.string, p.fret); } }
+      down = null; pts.delete(e.pointerId); spread = 0;
+    };
     el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
     el.addEventListener("pointermove", (e) => {
       const p = pts.get(e.pointerId); if (!p) return;
+      if (down && pts.size === 1) { if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 5) return; down = null; }
       const dx = e.clientX - p[0], dy = e.clientY - p[1]; pts.set(e.pointerId, [e.clientX, e.clientY]);
       if (pts.size === 2) { const [a, b] = Array.from(pts.values()), d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (spread) zoom(spread / d); spread = d; return; }
       S.user = true; if (S.goal) { S.goal = null; }
@@ -227,6 +235,18 @@
     });
     el.addEventListener("wheel", (e) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
   }
+
+  /** The string and fret under a point on the screen, or null off the board. */
+  function spotAt(cx, cy) {
+    const b = S.canvas.getBoundingClientRect(), ray = new THREE.Raycaster(), hit = new THREE.Vector3();
+    ray.setFromCamera(new THREE.Vector2((cx - b.left) / b.width * 2 - 1, 1 - (cy - b.top) / b.height * 2), S.camera);
+    if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -STRING_Z), hit)) return null;
+    if (hit.x > NUT_X + 3 || hit.x < BOARD_END) return null;
+    let fret = 0; while (fret < 22 && hit.x < wireX(fret)) fret++;
+    let string = 0; for (let s = 1; s < S.strings; s++) if (Math.abs(stringY(s, hit.x) - hit.y) < Math.abs(stringY(string, hit.x) - hit.y)) string = s;
+    return Math.abs(stringY(string, hit.x) - hit.y) < 0.6 ? { string, fret } : null;
+  }
+  const spotX = (f) => f <= 0 ? NUT_X + 1.2 : (wireX(f) + wireX(f - 1)) / 2;
 
   /* ---------------- one frame ---------------- */
 
@@ -255,6 +275,14 @@
       s.hot(V(x0, stringY(i, x0) + bend * (x0 < NUT_X ? 1 : 0), STRING_Z), V(BRIDGE_X, stringY(i, BRIDGE_X) + amp, STRING_Z + amp));
     });
 
+    S.dots.forEach((d, i) => {
+      const tap = i === S.strings, it = tap ? (S.tapped && performance.now() - S.tapped.at < 900 ? S.tapped : null) : st.spots && m ? m.items.find((q) => q.string === i) : null;
+      d.visible = !!it && (tap || ringing || st.spots);
+      if (!d.visible) return;
+      const x = spotX(it.fret); d.position.set(x, stringY(it.string, x), STRING_Z + 0.35);
+      d.material.color.set(tap ? 0xffffff : st.colors[i]); d.material.opacity = tap ? 1 - (performance.now() - S.tapped.at) / 1000 : ringing ? 1 : 0.55;
+    });
+
     // Picking hand: waits beside the next string, crosses on the beat, follows through.
     const px = BRIDGE_X + (m && m.palm || (st.next && st.next.palm && st.until < 0.15) ? 7.5 : 12.5);
     const sides = (mm) => { const ys = mm.items.map((q) => stringY(q.string, px)), hi = Math.max(...ys) + 0.55, lo = Math.min(...ys) - 0.55; return mm.stroke === "U" ? [lo, hi] : [hi, lo]; };
@@ -278,5 +306,5 @@
     S.renderer.render(S.scene, S.camera);
   }
 
-  window.RH3D = { load, mount, render, setView, show(on) { if (S) S.canvas.style.display = on ? "block" : "none"; }, get ready() { return !!S; }, get state() { return S; }, get T() { return THREE; }, fingerX, stringY: (s, x) => stringY(s, x) };
+  window.RH3D = { load, mount, render, setView, spotAt: (x, y) => spotAt(x, y), onTap(f) { if (S) S.tap = f; }, screenOf(string, fret) { const x = spotX(fret), v = V(x, stringY(string, x), STRING_Z).project(S.camera), b = S.canvas.getBoundingClientRect(); return [b.left + (v.x + 1) / 2 * b.width, b.top + (1 - v.y) / 2 * b.height]; }, show(on) { if (S) S.canvas.style.display = on ? "block" : "none"; }, get ready() { return !!S; }, get state() { return S; }, get T() { return THREE; }, fingerX, stringY: (s, x) => stringY(s, x) };
 })();

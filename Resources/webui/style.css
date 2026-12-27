@@ -505,3 +505,9 @@ html, body {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 999px; }
 ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.22); }
+
+/* Narrow windows and phones: the top bar wraps instead of pushing the page sideways. */
+@media (max-width: 860px) {
+  .topbar, .topbar-actions, .view-switch { flex-wrap: wrap; }
+  .topbar-actions { max-width: 100%; min-width: 0; }
+}

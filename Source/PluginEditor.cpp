@@ -16,6 +16,20 @@ namespace
         return juce::WebBrowserComponent::Resource { std::move(bytes), juce::String(mime) };
     }
 
+    // The whole file goes to the page in one piece (the page scheme can't seek), so keep it reasonable.
+    constexpr juce::int64 maxVideoBytes = 400LL * 1024 * 1024;
+
+    juce::var videoInfo(const juce::String& id)
+    {
+        const auto f = RiffHouse::videoFor(id);
+        if (f == juce::File()) return {};
+        auto* o = new juce::DynamicObject();
+        o->setProperty("name", f.getFileName());
+        o->setProperty("found", f.existsAsFile());
+        o->setProperty("tooBig", f.getSize() > maxVideoBytes);
+        return juce::var(o);
+    }
+
     juce::var toVarArray(const juce::StringArray& strings)
     {
         juce::Array<juce::var> result;
@@ -242,6 +256,18 @@ std::optional<juce::WebBrowserComponent::Resource> GHSFXCompanionEditor::getReso
         return makeResource(BinaryData::style_css, BinaryData::style_cssSize, "text/css");
     if (path == "app.js")
         return makeResource(BinaryData::app_js, BinaryData::app_jsSize, "text/javascript");
+    // Only the video the user chose for a chart: the page sends the chart's id, never a path.
+    if (path.startsWith("rhvideo/"))
+    {
+        const auto f = RiffHouse::videoFor(juce::URL::removeEscapeChars(path.fromFirstOccurrenceOf("/", false, false)));
+        juce::FileInputStream in(f);
+        if (!f.existsAsFile() || !in.openedOk() || in.getTotalLength() > maxVideoBytes) return std::nullopt;
+        std::vector<std::byte> bytes((size_t) in.getTotalLength());
+        if (in.read(bytes.data(), (int) bytes.size()) != (int) bytes.size()) return std::nullopt;
+        return juce::WebBrowserComponent::Resource { std::move(bytes), f.hasFileExtension("mov") ? "video/quicktime" : "video/mp4" };
+    }
+    if (path == "rh-lesson.js")
+        return makeResource(BinaryData::rhlesson_js, BinaryData::rhlesson_jsSize, "text/javascript");
     if (path == "rh-coach.js")
         return makeResource(BinaryData::rhcoach_js, BinaryData::rhcoach_jsSize, "text/javascript");
     if (path == "rh-stage.js")
@@ -789,6 +815,27 @@ juce::WebBrowserComponent::Options& GHSFXCompanionEditor::addRiffHouseFunctions(
         .withNativeFunction("rhLoadChart", [&rh, arg](Args a, Done done) { rh.loadChartAsync(arg(a, 0, "").toString(), (bool) arg(a, 1, false), (double) arg(a, 2, 1.0), done); })
         .withNativeFunction("rhTransport", [&rh, arg](Args a, Done done) { rh.setTransport((bool) arg(a, 0, false), (double) arg(a, 1, 0.0), (float) (double) arg(a, 2, 0.8)); done({}); })
         .withNativeFunction("rhSetRate", [&rh, arg](Args a, Done done) { rh.setRateAsync((double) arg(a, 0, 1.0), [done] { done({}); }); })
+        .withNativeFunction("rhMix", [&rh, arg](Args a, Done done) { rh.setMix((float) (double) arg(a, 0, 1.0), (float) (double) arg(a, 1, 1.0), (float) (double) arg(a, 2, 0.0)); done({}); })
+        .withNativeFunction("rhGuideTone", [&rh, arg](Args a, Done done) { rh.setGuideTone((float) (double) arg(a, 0, 0.35), (float) (double) arg(a, 1, 0.5), (float) (double) arg(a, 2, 0.2)); done({}); })
+        .withNativeFunction("rhGuideNotes", [&rh, arg](Args a, Done done) { rh.setGuideNotes(arg(a, 0, {})); done({}); })
+        .withNativeFunction("rhPluck", [&rh, arg](Args a, Done done) { rh.pluck((int) arg(a, 0, 0), (float) (double) arg(a, 1, 60.0), (int) arg(a, 2, 0)); done({}); })
+        .withNativeFunction("rhLessonLoad", [arg](Args a, Done done) { done(RiffHouse::loadLesson(arg(a, 0, "").toString())); })
+        .withNativeFunction("rhLessonSave", [arg](Args a, Done done) { done(RiffHouse::saveLesson(arg(a, 0, "").toString(), arg(a, 1, "").toString())); })
+        .withNativeFunction("rhVideoInfo", [arg](Args a, Done done) { done(videoInfo(arg(a, 0, "").toString())); })
+        .withNativeFunction("rhVideoClear", [arg](Args a, Done done) { done(RiffHouse::setVideoFor(arg(a, 0, "").toString(), {})); })
+        .withNativeFunction("rhVideoPick", [this, arg](Args a, Done done)
+        {
+            const auto id = arg(a, 0, "").toString();
+            riffFileChooser = std::make_unique<juce::FileChooser>("Choose the video for this song",
+                juce::File::getSpecialLocation(juce::File::userMoviesDirectory), "*.mp4;*.mov;*.m4v");
+            riffFileChooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                [id, done](const juce::FileChooser& fc)
+                {
+                    if (fc.getResult() == juce::File()) { done({}); return; }
+                    RiffHouse::setVideoFor(id, fc.getResult());
+                    done(videoInfo(id));
+                });
+        })
         .withNativeFunction("rhMonitorExternally", [&rh, arg](Args a, Done done) { rh.setMonitorExternally((bool) arg(a, 0, false)); done({}); })
         .withNativeFunction("rhSetParam", [this, arg](Args a, Done done)
         {
@@ -885,9 +932,9 @@ juce::WebBrowserComponent::Options& GHSFXCompanionEditor::addRiffHouseFunctions(
             }
             const bool folder = kind == "folder";
             riffFileChooser = std::make_unique<juce::FileChooser>(
-                folder ? "Choose a Riff House song folder" : "Choose a song, stem or MIDI file",
+                folder ? "Choose a Riff House song folder" : "Choose a song, stem, video or MIDI file",
                 juce::File::getSpecialLocation(juce::File::userMusicDirectory),
-                folder ? juce::String() : juce::String("*.wav;*.aif;*.aiff;*.flac;*.mp3;*.m4a;*.ogg;*.mid;*.midi"));
+                folder ? juce::String() : juce::String("*.wav;*.aif;*.aiff;*.flac;*.mp3;*.m4a;*.ogg;*.mid;*.midi;*.mp4;*.mov;*.m4v"));
             const int flags = juce::FileBrowserComponent::openMode
                               | (folder ? juce::FileBrowserComponent::canSelectDirectories : juce::FileBrowserComponent::canSelectFiles);
             riffFileChooser->launchAsync(flags, [this, done, folder, instrument](const juce::FileChooser& fc)
