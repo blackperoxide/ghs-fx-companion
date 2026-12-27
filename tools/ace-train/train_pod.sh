@@ -76,15 +76,16 @@ if [[ ! -f "$DATA/captioned$TAG.json" ]]; then
 fi
 JSON="captioned$TAG.json"
 
-TENSORS="$DATA/tensors$TAG"
+# The trainer refuses any folder outside its own, so tensors and results live inside it.
+RUNS="$PWD/ghs-runs"; TENSORS="$RUNS/tensors$TAG"; mkdir -p "$RUNS/output"
 if [[ -z $(ls -A "$TENSORS" 2>/dev/null) ]]; then
   echo "== Preprocessing $(ls "$AUDIO" | wc -l) clips"
   # --dataset-dir and --output-dir are unused here, but the command insists on them.
   "${SIDESTEP[@]}" --preprocess --audio-dir "$AUDIO" --dataset-json "$DATA/$JSON" \
-      --tensor-output "$TENSORS" --dataset-dir "$TENSORS" --output-dir "$DATA/output/$NAME$TAG"
+      --tensor-output "$TENSORS" --dataset-dir "$TENSORS" --output-dir "$RUNS/output/$NAME$TAG"
 fi
 
-NAME="$NAME$TAG"; OUT="$DATA/output/$NAME"
+NAME="$NAME$TAG"; OUT="$RUNS/output/$NAME"
 echo "== Training $ADAPTER for $EPOCHS epochs (stops after ${MAX_HOURS} h at most), checkpoint every $SAVE_EVERY"
 start=$(date +%s)
 set +e
@@ -96,7 +97,9 @@ echo "== Training ended with status $status after $(( ($(date +%s) - start) / 60
 [[ $status -eq 124 ]] && echo "Stopped at the time limit; the newest checkpoint is in $OUT"
 
 [[ $status -eq 0 || $status -eq 124 ]] || exit "$status"
-tar -czf "$DATA/addon-$NAME.tar.gz" -C "$DATA/output" "$NAME"
+# The trainer can fail and still report success, so look for the actual weights.
+[[ -n $(find "$OUT" -name '*.safetensors' -size +0 2>/dev/null | head -1) ]] || { echo "== FAILED: no trained weights in $OUT"; exit 1; }
+tar -czf "$DATA/addon-$NAME.tar.gz" -C "$RUNS/output" "$NAME"
 ls -lh "$DATA/addon-$NAME.tar.gz"
 cat <<TXT
 
