@@ -101,7 +101,8 @@ echo "== Training ended with status $status after $(( ($(date +%s) - start) / 60
 [[ $status -eq 0 || $status -eq 124 ]] || exit "$status"
 # The trainer can fail and still report success, so look for the actual weights.
 [[ -n $(find "$OUT" -name '*.safetensors' -size +0 2>/dev/null | head -1) ]] || { echo "== FAILED: no trained weights in $OUT"; exit 1; }
-tar -czf "$DATA/addon-$NAME.tar.gz" -C "$RUNS/output" "$NAME"
+# training_state is only for resuming and doubles the download.
+tar --exclude='training_state*' -czf "$DATA/addon-$NAME.tar.gz" -C "$RUNS/output" "$NAME"
 ls -lh "$DATA/addon-$NAME.tar.gz"
 cat <<TXT
 
