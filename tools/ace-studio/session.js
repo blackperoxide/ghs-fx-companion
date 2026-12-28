@@ -37,10 +37,13 @@
   /* ---------- changes ---------- */
   function change(f) { hist.mark(S); f(); touched(); draw(); replay(); }
   function touched() { dirty = true; $("#saved").textContent = "Saving"; clearTimeout(saveTimer); saveTimer = setTimeout(save, 900); }
-  async function save() { if (!dirty) return; dirty = false; try { await call("session/save", S); $("#saved").textContent = "Saved"; keepPrefs(); } catch (e) { dirty = true; $("#saved").textContent = "Not saved"; toast("Couldn't save: " + e.message, true); } }
-  function swap(next) { if (!next) return; S = next; clipSel = null; touched(); fill(); draw(); replay(); }
+  let saving = Promise.resolve(true);
+  /** One save at a time, so an older one can never land on top of a newer one. Resolves true once safe. */
+  function save() { return (saving = saving.then(saveNow, saveNow)); }
+  async function saveNow() { if (!dirty) return true; dirty = false; try { await call("session/save", S); if (!dirty) $("#saved").textContent = "Saved"; keepPrefs(); return true; } catch (e) { dirty = true; $("#saved").textContent = "Not saved"; toast("Couldn't save: " + e.message, true); clearTimeout(saveTimer); saveTimer = setTimeout(save, 5000); return false; } }
+  function swap(next) { if (!next || recording) return; S = next; clipSel = null; touched(); fill(); draw(); replay(); }
   async function openSession(data) {
-    stop(); await save(); S = data; hist = C.history(); pos = 0; picked = S.tracks[0] ? S.tracks[0].id : null; clipSel = null; unticked = new Set(); fill(); draw(); keepPrefs();
+    await stop(); if (!(await save())) throw new Error("This song isn't saved yet, so it stays open. Check that the studio's Terminal window is running."); S = data; hist = C.history(); pos = 0; picked = S.tracks[0] ? S.tracks[0].id : null; clipSel = null; unticked = new Set(); fill(); draw(); keepPrefs();
     const lost = []; await Promise.all([...new Set(S.tracks.flatMap((t) => t.clips.map((c) => c.src)))].map((s) => load(s).catch(() => lost.push(s))));
     if (lost.length) toast(lost.length + (lost.length > 1 ? " audio files are" : " audio file is") + " missing from this song.", true);
     $("#fit").click(); draw();
@@ -65,11 +68,11 @@
     return made;
   }
   const looping = () => S.loop.on && S.loop.b - S.loop.a > 0.1;
-  function play(from, delay, muteId) {
+  function play(from, delay, muteId, straight) {
     engine(); halt();
     const t0 = ctx.currentTime + (delay || 0.06), tracks = S.tracks.filter((t) => t.id !== muteId), nodes = wire(ctx, master, tracks, true);
     playing = { nodes, tracks, made: [], passes: [], muteId };
-    const pass = (songFrom, at) => { const to = looping() && songFrom < S.loop.b ? S.loop.b : C.END; playing.passes.push({ from: songFrom, to, at }); playing.made.push(...schedule(ctx, nodes, tracks, songFrom, to, at)); };
+    const pass = (songFrom, at) => { const to = !straight && looping() && songFrom < S.loop.b ? S.loop.b : C.END; playing.passes.push({ from: songFrom, to, at }); playing.made.push(...schedule(ctx, nodes, tracks, songFrom, to, at)); };
     playing.pass = pass; pass(from, t0); $("#play").textContent = "Pause"; requestAnimationFrame(frame);
     return t0;
   }
@@ -94,12 +97,12 @@
     if (follow && (x > sc.scrollLeft + sc.clientWidth - 30 || x < sc.scrollLeft + HEAD())) sc.scrollLeft = x - HEAD() - 40;
   }
 
-  async function bounce(tracks, from, to, asHeard) {
+  async function bounce(tracks, from, to, asHeard, raw) {
     await Promise.all(tracks.flatMap((t) => t.clips.map((c) => load(c.src))));
     const o = new OfflineAudioContext(2, Math.ceil((to - from) * RATE), RATE), nodes = wire(o, o.destination, tracks, asHeard);
     schedule(o, nodes, tracks, from, to, 0);
     const chs = channels(await o.startRendering()); let top = 0; for (const c of chs) for (const v of c) if (Math.abs(v) > top) top = Math.abs(v);
-    if (top > 0.98) for (const c of chs) for (let i = 0; i < c.length; i++) c[i] *= 0.98 / top; // never clip the file
+    if (top > 0.98 && !raw) for (const c of chs) for (let i = 0; i < c.length; i++) c[i] *= 0.98 / top; // never clip the file
     return { chs, peak: top };
   }
 
@@ -122,7 +125,7 @@
     mute.gain.value = 0; src.connect(cap); cap.connect(mute); mute.connect(ctx.destination);
     const from = looping() ? S.loop.a : pos, beat = C.beat(S), lead = beat * S.beats, blocks = [];
     cap.port.onmessage = (e) => blocks.push(e.data);
-    const at = play(from, lead + 0.15, t.id), inputLate = stream.getAudioTracks()[0].getSettings().latency || 0;
+    const at = play(from, lead + 0.15, t.id, true), inputLate = stream.getAudioTracks()[0].getSettings().latency || 0;
     recording = { stream, src, cap, mute, blocks, at, from, track: t, late: (ctx.outputLatency || ctx.baseLatency || 0) + inputLate + prefs.late / 1000 };
     const tick = (time, high) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = high ? 1500 : 1000; g.gain.setValueAtTime(0.25, time); g.gain.exponentialRampToValueAtTime(0.001, time + 0.05); o.connect(g); g.connect(ctx.destination); o.start(time); o.stop(time + 0.06); };
     for (let i = 0; i < S.beats; i++) { tick(at - lead + i * beat, !i); const n = i + 1; setTimeout(() => { if (recording) { $("#count").textContent = n; $("#count").hidden = false; } }, 150 + i * beat * 1000); }
@@ -134,13 +137,19 @@
     const r = recording; if (!r) return; recording = null; clearInterval(r.clicks); $("#count").hidden = true;
     pos = where(); halt(); $("#play").textContent = "Play"; $("#rec").classList.remove("on"); $("#rec").textContent = "Record";
     await new Promise((ok) => setTimeout(ok, 60)); r.src.disconnect(); r.stream.getTracks().forEach((q) => q.stop()); r.cap.port.onmessage = null;
-    const first = Math.round((r.at + r.late) * ctx.sampleRate), nch = Math.max(0, ...r.blocks.map((b) => b.data.length)), last = r.blocks.length ? r.blocks[r.blocks.length - 1].frame + r.blocks[r.blocks.length - 1].data[0].length : 0, len = last - first;
+    const first = Math.round((r.at + r.late) * ctx.sampleRate), nch = r.blocks.reduce((m, b) => Math.max(m, b.data.length), 0), last = r.blocks.length ? r.blocks[r.blocks.length - 1].frame + r.blocks[r.blocks.length - 1].data[0].length : 0, len = last - first;
     if (len < ctx.sampleRate * 0.4) { toast("That was stopped before the count-in finished, so nothing was kept."); draw(); return; }
     let chs = Array.from({ length: nch }, () => new Float32Array(len));
     for (const b of r.blocks) for (let c = 0; c < nch; c++) { const d = b.data[c] || b.data[0], o = b.frame - first; for (let i = Math.max(0, -o); i < d.length && o + i < len; i++) chs[c][o + i] = d[i]; }
     chs = C.pickInput(chs, prefs.side);
     let top = 0; for (const v of chs[0]) if (Math.abs(v) > top) top = Math.abs(v);
-    const name = "Voice take " + (r.track.lanes.length + 1), k = await keep(chs, ctx.sampleRate, name), t = S.tracks.find((q) => q.id === r.track.id);
+    const name = "Voice take " + (r.track.lanes.length + 1), song = S; let k;
+    for (let n = 0; !k; n++) try { k = await keep(chs, ctx.sampleRate, name); } catch (e) {
+      if (n < 2) { await new Promise((ok) => setTimeout(ok, 800)); continue; }
+      give(chs, S.name + " - " + name, ctx.sampleRate); throw new Error("The studio couldn't store that take, so it went to your Downloads folder instead. Drag it back in once the studio is running.");
+    }
+    if (S !== song && S.id !== song.id) { toast("That take was kept, but another song is open."); return; }
+    hist.mark(S); let t = S.tracks.find((q) => q.id === r.track.id); if (!t) { t = C.addTrack(S, "My voice"); t.voice = true; picked = t.id; }
     C.addTake(t, k.src, name, r.from, k.seconds); if (looping()) pos = S.loop.a; touched(); fill(); draw();
     toast(top < 0.01 ? "Recorded, but it's almost silent. Check the Mic tab." : top > 0.99 ? "Recorded, but it clipped. Turn the input down a little." : name + " recorded.", top < 0.01 || top > 0.99);
   });
@@ -234,10 +243,8 @@
     const x0 = e.clientX, was = C.copy(c), before = JSON.stringify(S), total = audio.get(c.src) ? audio.get(c.src).duration : c.offset + c.dur; let moved = false; d.setPointerCapture(e.pointerId);
     d.onpointermove = (m) => { const dt = (m.clientX - x0) / px; if (!moved && Math.abs(m.clientX - x0) < 4) return; moved = true; Object.assign(c, was); const g = m.altKey ? "off" : prefs.grid;
       if (edge) C.trim(c, edge, C.snap(S, (edge === "left" ? was.start : was.start + was.dur) + dt, g), total); else c.start = C.snap(S, was.start + dt, g); d.style.left = c.start * px + "px"; d.style.width = c.dur * px + "px"; };
-    d.onpointerup = d.onpointercancel = () => { d.onpointermove = d.onpointerup = d.onpointercancel = null; if (!moved) return; const after = C.copy(c); S = JSON.parse(before); change(() => { const f = C.find(S, c.id); Object.assign(f.clip, after); follow(f.track, was, after); }); };
+    d.onpointerup = d.onpointercancel = () => { d.onpointermove = d.onpointerup = d.onpointercancel = null; if (!moved) return; const after = C.copy(c); S = JSON.parse(before); change(() => { const f = C.find(S, c.id); Object.assign(f.clip, after); C.moved(f.track, f.clip, was); }); };
   }
-  /** On a single-take track the whole track plays that take, so a moved clip is always heard. */
-  function follow(t) { if (t.lanes.filter((l) => l !== "(silence)").length === 1 && !t.lanes.includes("(silence)")) t.comp = [{ a: 0, b: C.END, lane: 0 }]; }
   function label(t, name, i) {
     const tag = el("div", "tag"), all = el("button", "", "All"), del = el("button", "", "\u00d7"), nm = el("span", "", name); nm.title = name; all.title = "Use all of " + name; del.title = "Delete " + name; del.setAttribute("aria-label", del.title); all.setAttribute("aria-label", all.title);
     all.onclick = () => change(() => { const c = t.clips.filter((k) => k.lane === i); C.choose(t, Math.min(...c.map((k) => k.start)), Math.max(...c.map((k) => k.start + k.dur)), i); }); del.onclick = () => change(() => C.dropLane(t, i)); tag.append(nm, all, del); return tag;
@@ -262,9 +269,9 @@
 
   function foot() {
     const f = $("#foot"), hit = clipSel && C.find(S, clipSel), t = S.tracks.find((q) => q.id === picked), b = (text, fn, title) => { const x = el("button", "", text); if (title) x.title = title; x.onclick = fn; return x; };
-    if (hit) { const c = hit.clip, st = el("input"), g = el("input"); Object.assign(st, { type: "number", step: 0.25, min: 1, value: +(c.start / C.bar(S) + 1).toFixed(3) }); st.setAttribute("aria-label", "Starts at bar"); st.onchange = () => change(() => { c.start = Math.max(0, (Number(st.value) - 1) * C.bar(S)); follow(hit.track); });
+    if (hit) { const c = hit.clip, st = el("input"), g = el("input"); Object.assign(st, { type: "number", step: 0.25, min: 1, value: +(c.start / C.bar(S) + 1).toFixed(3) }); st.setAttribute("aria-label", "Starts at bar"); st.onchange = () => change(() => { const was = C.copy(c); c.start = Math.max(0, (Number(st.value) - 1) * C.bar(S)); C.moved(hit.track, c, was); });
       Object.assign(g, { type: "range", min: 0, max: 2, step: 0.01, value: c.gain }); g.setAttribute("aria-label", "Clip volume"); g.onchange = () => change(() => { c.gain = Number(g.value); });
-      f.replaceChildren(el("b", "", c.name), el("span", "dim small", "Bar"), st, el("span", "dim small", "Volume"), g, b("Split here", splitHere, "S"), b("Copy to end", () => change(() => { const n = Object.assign(C.copy(c), { id: C.uid("c"), start: c.start + c.dur }); hit.track.clips.push(n); clipSel = n.id; })), b("Remove", removeClip, "Delete"), b("Use as my voice", guard(useVoice), "Saves up to 30 seconds of this clip as the voice ACE-Step copies"));
+      f.replaceChildren(el("b", "", c.name), el("span", "dim small", "Bar"), st, el("span", "dim small", "Volume"), g, b("Split here", splitHere, "S"), b("Copy to end", () => change(() => { const n = Object.assign(C.copy(c), { id: C.uid("c"), start: c.start + c.dur }); hit.track.clips.push(n); C.choose(hit.track, n.start, n.start + n.dur, n.lane); clipSel = n.id; })), b("Remove", removeClip, "Delete"), b("Use as my voice", guard(useVoice), "Saves up to 30 seconds of this clip as the voice ACE-Step copies"));
     } else if (t) f.replaceChildren(el("b", "", t.name), b("Delete track", () => change(() => { S.tracks = S.tracks.filter((q) => q !== t); picked = S.tracks[0] ? S.tracks[0].id : null; })), el("span", "dim small", t.lanes.length > 1 ? "Drag across a take to use that part. Hold Option to ignore the grid." : "Library takes you add will go on this track."));
     else f.replaceChildren();
     const add = b("New track", () => change(() => { picked = C.addTrack(S).id; clipSel = null; })); add.style.marginLeft = "auto"; f.append(add);
@@ -286,7 +293,7 @@
   $$("#modes button").forEach((b) => { b.onclick = () => { S.make.mode = b.dataset.mode; S.make.closeness = b.dataset.mode === "sing" ? 80 : 60; if (b.dataset.mode === "redo") { S.loop.on = false; const on = C.audible(S); unticked = new Set(S.tracks.filter((t) => !on.includes(t) || t.voice).map((t) => t.id)); } touched(); fill(); draw(); }; });
   for (const k of ["style", "lyrics", "closeness", "addonScale", "takes", "seed", "addon", "voice"]) $("#" + k).addEventListener("input", (e) => { S.make[k] = e.target.type === "range" ? Number(e.target.value) : e.target.value; if (k === "closeness" || k === "addonScale" || k === "addon") fill(); touched(); });
   $("#mine").onclick = () => { S.make.style = MY_SOUND; touched(); fill(); }; $("#make").onclick = make;
-  $("#name").onchange = (e) => change(() => { S.name = e.target.value.trim() || "Untitled"; }); $("#key").onchange = (e) => change(() => { S.key = e.target.value.trim(); }); $("#bpm").onchange = (e) => { const v = Number(e.target.value); if (v >= 30 && v <= 300) change(() => C.retempo(S, v)); else fill(); };
+  $("#name").onchange = (e) => change(() => { S.name = e.target.value.trim() || "Untitled"; }); $("#key").onchange = (e) => change(() => { S.key = e.target.value.trim(); }); $("#bpm").onchange = (e) => { const v = Number(e.target.value); if (v >= 30 && v <= 300) { change(() => C.retempo(S, v)); if (C.length(S)) toast("Clips moved to the new bars. The audio itself keeps its speed."); } else fill(); };
   $("#grid").onchange = (e) => { prefs.grid = e.target.value; keepPrefs(); }; $("#mic").onchange = (e) => { prefs.mic = e.target.value; keepPrefs(); }; $("#side").onchange = (e) => { prefs.side = e.target.value; keepPrefs(); }; $("#late").oninput = (e) => { prefs.late = Number(e.target.value); $("#lateOut").textContent = prefs.late + " ms"; keepPrefs(); }; $("#click").onchange = (e) => { prefs.click = e.target.checked; keepPrefs(); };
   $("#play").onclick = toggle; $("#start").onclick = () => seek(0); $("#rec").onclick = guard(record); $("#loop").onclick = () => { if (!(S.loop.b > S.loop.a)) { toast("Drag on the ruler to pick the part to repeat."); return; } S.loop.on = !S.loop.on; touched(); draw(); replay(); }; $("#undo").onclick = () => swap(hist.undo(S)); $("#redo").onclick = () => swap(hist.redo(S));
   const zoom = (k) => { const sc = $("#scroll"), mid = where(), x = HEAD() + mid * px - sc.scrollLeft; px = C.clamp(px * k, 1.5, 160); draw(); sc.scrollLeft = HEAD() + mid * px - x; }; $("#zoomIn").onclick = () => zoom(1.5); $("#zoomOut").onclick = () => zoom(1 / 1.5); $("#fit").onclick = () => { px = C.clamp(($("#scroll").clientWidth - HEAD() - 20) / Math.max(C.length(S), 8), 1.5, 160); draw(); $("#scroll").scrollLeft = 0; };
@@ -296,8 +303,11 @@
   $("#open").onclick = guard(async () => { const list = await lists(); $("#songList").replaceChildren(...list.map((s) => { const r = el("div", "item"), o = el("button", "", "Open"); r.append(el("span"), el("b", "", s.name + (s.id === S.id ? " (open now)" : "")), o); o.onclick = guard(async () => { $("#songs").close(); await openSession(await call("session/" + s.id)); }); return r; })); if (!list.length) $("#songList").append(el("p", "dim", "Nothing saved yet.")); $("#songs").showModal(); });
   $("#newSong").onclick = guard(async () => { $("#songs").close(); const keepMake = S.make, bpm = S.bpm; const n = C.blank("New song"); n.bpm = bpm; n.make = Object.assign(C.copy(keepMake), { lyrics: "" }); await openSession(n); }); $("#closeSongs").onclick = () => $("#songs").close(); $("#closeOutBox").onclick = () => $("#out").close();
   $("#export").onclick = () => { if (!C.length(S)) { toast("There's nothing to export yet."); return; } $("[data-out=part]").disabled = !(S.loop.b - S.loop.a > 0.1); $("#out").showModal(); };
-  const give = (chs, name) => { const a = el("a"), u = URL.createObjectURL(new Blob([C.wav(chs, RATE)], { type: "audio/wav" })); a.href = u; a.download = name.replace(/[^\w .()-]/g, "") + ".wav"; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); };
-  $$("[data-out]").forEach((b) => { b.onclick = guard(async () => { $("#out").close(); toast("Exporting"); const tag = S.name + " - " + S.bpm + " BPM"; if (b.dataset.out === "stems") for (const t of S.tracks.filter((q) => q.clips.length)) { give((await bounce([t], 0, C.length(S))).chs, tag + " - " + t.name); await new Promise((ok) => setTimeout(ok, 400)); } else if (b.dataset.out === "part") give((await bounce(C.audible(S), S.loop.a, S.loop.b)).chs, tag + " - part"); else give((await bounce(C.audible(S), 0, C.length(S))).chs, tag); toast("Exported to your Downloads folder."); }); });
+  const give = (chs, name, rate) => { const a = el("a"), u = URL.createObjectURL(new Blob([C.wav(chs, rate || RATE)], { type: "audio/wav" })); a.href = u; a.download = name.replace(/[^\w .()-]/g, "") + ".wav"; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); };
+  $$("[data-out]").forEach((b) => { b.onclick = guard(async () => { $("#out").close(); toast("Exporting"); const tag = S.name + " - " + S.bpm + " BPM"; if (b.dataset.out === "stems") {
+    const list = S.tracks.filter((q) => q.clips.length), end = C.length(S), made = []; let top = 0; for (const t of list) { const m = await bounce([t], 0, end, false, true); top = Math.max(top, m.peak); made.push(m); }
+    const k = Math.min(1, 0.98 / top); for (let i = 0; i < made.length; i++) { for (const c of made[i].chs) for (let x = 0; x < c.length; x++) c[x] *= k; give(made[i].chs, tag + " - " + (i + 1) + " " + list[i].name); await new Promise((ok) => setTimeout(ok, 400)); } // one level change for all, so they still add up to the mix
+  } else if (b.dataset.out === "part") give((await bounce(C.audible(S), S.loop.a, S.loop.b)).chs, tag + " - part"); else give((await bounce(C.audible(S), 0, C.length(S))).chs, tag); toast("Exported to your Downloads folder."); }); });
   addEventListener("keydown", (e) => { const tag = document.activeElement.tagName, typing = /INPUT|TEXTAREA|SELECT/.test(tag) && document.activeElement.type !== "range" && document.activeElement.type !== "checkbox"; if (typing || document.querySelector("dialog[open]")) return; const k = e.key.toLowerCase(), cmd = e.metaKey || e.ctrlKey;
     if (cmd && k === "z") { e.preventDefault(); swap(e.shiftKey ? hist.redo(S) : hist.undo(S)); } else if (cmd) return; else if (k === " ") { e.preventDefault(); if (document.activeElement !== document.body) document.activeElement.blur(); toggle(); } else if (k === "r") guard(record)(); else if (k === "s") splitHere(); else if (k === "l") $("#loop").click(); else if (k === "enter" && tag !== "BUTTON") seek(0); else if (k === "delete" || k === "backspace") removeClip(); });
   addEventListener("resize", () => draw()); addEventListener("beforeunload", (e) => { if (recording || dirty) { save(); e.preventDefault(); } });

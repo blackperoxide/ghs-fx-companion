@@ -100,10 +100,31 @@
     if (!f.track.clips.some((c) => c.lane === f.clip.lane)) dropLane(f.track, f.clip.lane);
   }
 
-  /** A change of tempo moves clips with their bars. The audio itself is not stretched. */
+  /** After a clip moves or is trimmed, what you hear moves with it. `was` is the clip before. */
+  function moved(t, c, was) {
+    if (t.lanes.length < 2) { t.comp = [{ a: 0, b: END, lane: 0 }]; return; }
+    const dt = (c.start - c.offset) - (was.start - was.offset), end = was.start + was.dur, now = c.start + c.dur;
+    const on = t.comp.filter((r) => r.lane === c.lane && r.b > was.start && r.a < end).map((r) => ({ a: Math.max(r.a, was.start), b: Math.min(r.b, end) }));
+    const other = t.clips.find((q) => q.lane !== c.lane && q.start < end && q.start + q.dur > was.start);
+    if (other) for (const r of on) choose(t, r.a, r.b, other.lane);
+    for (const r of on) choose(t, r.a <= was.start + 1e-6 ? c.start : Math.max(c.start, r.a + dt), r.b >= end - 1e-6 ? now : Math.min(now, r.b + dt), c.lane);
+  }
+
+  /** A change of tempo moves clips with their bars. The audio isn't stretched, so the pieces of a
+      split clip stay joined and the switches between takes stay on the same words. */
   function retempo(s, bpm) {
     const k = s.bpm / bpm; s.bpm = bpm;
-    for (const t of s.tracks) { t.clips.forEach((c) => { c.start *= k; }); t.comp.forEach((r) => { r.a *= k; if (r.b < END) r.b *= k; }); }
+    for (const t of s.tracks) {
+      const old = new Map(t.clips.map((c) => [c, c.start])), order = t.clips.slice().sort((x, y) => x.start - y.start);
+      for (const c of order) {
+        const p = order.find((q) => q !== c && q.lane === c.lane && q.src === c.src && Math.abs(old.get(q) + q.dur - old.get(c)) < 1e-4 && Math.abs(q.offset + q.dur - c.offset) < 1e-4);
+        c.start = p ? p.start + p.dur : c.start * k;
+      }
+      const at = (x, lanes) => { for (const l of lanes) { const c = order.find((q) => q.lane === l && x >= old.get(q) - 1e-6 && x <= old.get(q) + q.dur + 1e-6); if (c) return c.start + x - old.get(c); } return x * k; };
+      const cuts = t.comp.slice(1).map((r, i) => at(r.a, [r.lane, t.comp[i].lane])), next = [{ a: 0, b: END, lane: t.comp[0].lane }];
+      t.comp.slice(1).forEach((r, i) => { const p = next[next.length - 1], a = Math.max(cuts[i], p.a); if (a - p.a < 1e-6) p.lane = r.lane; else { p.b = a; next.push({ a, b: END, lane: r.lane }); } });
+      t.comp = next;
+    }
     s.loop.a *= k; s.loop.b *= k;
   }
 
@@ -160,5 +181,5 @@
       undo(s) { const now = JSON.stringify(s); while (back.length) { const j = back.pop(); if (j !== now) { fwd.push(now); return JSON.parse(j); } } return null; },
       redo(s) { if (!fwd.length) return null; back.push(JSON.stringify(s)); return JSON.parse(fwd.pop()); } };
   }
-  return { END, JOIN, COLORS, clamp, copy, uid, blank, beat, bar, snap, place, clock, addTrack, addTake, choose, dropLane, heard, windowed, audible, length, find, split, trim, remove, retempo, plan, wav, pickInput, peaks, history };
+  return { END, JOIN, COLORS, clamp, copy, uid, blank, beat, bar, snap, place, clock, addTrack, addTake, choose, dropLane, heard, windowed, audible, length, find, split, trim, remove, moved, retempo, plan, wav, pickInput, peaks, history };
 });

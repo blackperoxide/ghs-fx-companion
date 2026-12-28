@@ -67,6 +67,11 @@ with sync_playwright() as pw:
     d = J("__S.s.tracks.find(t=>t.voice).clips[0].dur"); ok("recording lands at bar 1 after the count-in", 2.2 < d < 4.2, d)
     ok("the recording has sound in it", J("()=>{const b=__S.audio.get(__S.s.tracks.find(t=>t.voice).clips[0].src).getChannelData(0);let p=0;for(const v of b)p=Math.max(p,Math.abs(v));return p>.05}"))
     page.click("#rec"); wait("!!__S.rec"); time.sleep(5); page.click("#rec"); wait("__S.s.tracks.find(t=>t.voice).lanes.length===2"); ok("a second recording is a second take, same track", J("__S.s.tracks.filter(t=>t.voice).length") == 1)
+    page.click("#rec"); wait("!!__S.rec"); time.sleep(4.5); page.click("#undo"); page.click("#rec"); wait("__S.s.tracks.find(t=>t.voice).lanes.length===3"); page.click("#redo"); ok("undo during a recording can't lose it", J("__S.s.tracks.find(t=>t.voice).lanes.length") == 3)
+    page.route("**/clip", lambda q: q.abort()); page.click("#rec"); wait("!!__S.rec"); time.sleep(4.5)
+    with page.expect_download() as dl: page.click("#rec")
+    ok("if the studio can't store a take it's downloaded, not lost", dl.value.suggested_filename.endswith("Voice take 4.wav")); page.unroute("**/clip")
+    page.route("**/session/save", lambda q: q.abort()); page.click("#undo"); page.click("#open"); page.click("#newSong"); time.sleep(1); ok("an unsaved song stays open", J("__S.s.tracks.length") == 3); page.unroute("**/session/save"); wait("document.querySelector('#saved').textContent==='Saved'"); errors.clear()
     # drag a clip one bar later
     clip = page.locator(".track").first.locator(".main .clip").first; cb = clip.bounding_box(); before = J("__S.s.tracks[0].clips[0].start"); px = J("__S.px")
     page.mouse.move(cb["x"] + 120, cb["y"] + 40); page.mouse.down(); page.mouse.move(cb["x"] + 120 + px * bar, cb["y"] + 40, steps=6); page.mouse.up()
