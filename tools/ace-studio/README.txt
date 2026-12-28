@@ -89,3 +89,19 @@ include the numerical differences. Paths and plug-in names are omitted.
 Read FLOWAVE.md for the existing optional export and separate GHS Match tool.
 The basic meters and producer desk work without FFmpeg. For the two
 additional reference tests run python3 -B -m unittest test_match.
+
+
+SESSIONS (multitrack page)
+Run Open Sessions.command, or open http://127.0.0.1:8017/session while Studio runs.
+It starts the light ACE-Step server from the external drive when that is there.
+- Library adds finished takes. Two takes on one track become take lanes: drag
+  across a lane to use that part. Joins are crossfaded.
+- Record puts your voice on its own track, one lane per pass, after a one-bar
+  count-in. Wear headphones. Mic tab: choose the input and shift late takes.
+- Make: new music around what you tick, your take sung in another voice, redo
+  a selected range, or a new song from words. Results land as new lanes.
+- Export: full mix, the selection, or one WAV per track, all from bar 1.
+Songs are saved in ~/Music/GHS/Studio/Sessions, voices in .../Voice.
+Changing BPM moves clips with their bars. It does not stretch the audio.
+Checks: node test-session.cjs; python3 -m pytest test_studio.py;
+python3 test_session_browser.py (needs Playwright and Chrome).

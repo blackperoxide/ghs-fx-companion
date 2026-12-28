@@ -1,5 +1,5 @@
 """GHS ACE Studio. Standard library only. Loopback UI with optional, user-approved Claude subprocess."""
-import producer
+import producer, sessions
 import http.client, json, os, re, secrets, shutil, struct, tempfile, threading, time
 import urllib.parse, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -83,10 +83,10 @@ def check_wave(f,size):
 
 def params(d,duration=None):
     mode=d["mode"]
-    if mode not in ("cover","text2music"): raise ValueError("Invalid mode")
+    if mode not in ("cover","text2music","repaint"): raise ValueError("Invalid mode")
     prompt=d["prompt"].strip()
     if not prompt or len(prompt)>3000: raise ValueError("Enter a sound description.")
-    length=duration if mode=="cover" else int(d["seconds"])
+    length=duration if mode!="text2music" else int(d["seconds"])
     if length is None or not 10<=length<=600: raise ValueError("Choose 10–600 seconds of audio.")
     p=dict(task_type=mode,prompt=prompt,audio_duration=round(length,3),audio_format="wav",
         batch_size=1,thinking=False,use_cot_caption=False,use_cot_language=False,
@@ -95,7 +95,12 @@ def params(d,duration=None):
     if mode=="cover":
         p["audio_cover_strength"]=float(d["strength"])
         if not 0<=p["audio_cover_strength"]<=1: raise ValueError("Invalid cover strength.")
-    elif d.get("bpm"):
+    if mode=="repaint":
+        a,b=float(d["start"]),float(d["end"])
+        if not 0<=a<b<=length+0.05: raise ValueError("Select the part to redo.")
+        p.update(repainting_start=round(a,3),repainting_end=round(min(b,length),3),chunk_mask_mode="explicit")
+    if d.get("key"): p["key_scale"]=str(d["key"])[:20]
+    if d.get("bpm"):
         p["bpm"]=int(d["bpm"])
         if not 30<=p["bpm"]<=300: raise ValueError("BPM must be 30–300.")
     if str(d.get("seed","")).strip():
@@ -153,7 +158,7 @@ def apply_addon(choice):
     api("/v1/lora/scale",json.dumps({"scale":choice["scale"]}).encode())
     api("/v1/lora/toggle",json.dumps({"use_lora":True}).encode())
 
-def submit(p,src):
+def submit(p,src,voice=None):
     if p["task_type"]=="text2music":
         return api("/release_task",json.dumps(p).encode())
     boundary=secrets.token_hex(20)
@@ -164,6 +169,9 @@ def submit(p,src):
         body.write((f'--{boundary}\r\nContent-Disposition: form-data; name="src_audio"; filename="guide.wav"\r\nContent-Type: audio/wav\r\n\r\n').encode())
         src.seek(0)
         shutil.copyfileobj(src,body)
+        if voice:
+            body.write((f'\r\n--{boundary}\r\nContent-Disposition: form-data; name="reference_audio"; filename="voice.wav"\r\nContent-Type: audio/wav\r\n\r\n').encode())
+            with voice.open("rb") as f: shutil.copyfileobj(f,body)
         body.write(f'\r\n--{boundary}--\r\n'.encode())
         body.seek(0)
         return api("/release_task",body,"multipart/form-data; boundary="+boundary)
@@ -180,7 +188,7 @@ def run(j,src):
             if j.get("addon"): update("sending","Loading style add-on "+j["addon"]["name"]+"…")
             apply_addon(j.get("addon"))
             update("sending","Submitting one take. First model load can take several minutes.")
-            result=submit(j["params"],src)
+            result=submit(j["params"],src,sessions.voice_path(BASE,j["voice"]) if j.get("voice") else None)
             j["task"]=result["task_id"]
             if not j["task"]: raise ValueError("Missing task ID.")
         update("working","Waiting for ACE-Step to finish.")
@@ -317,8 +325,13 @@ class Handler(BaseHTTPRequestHandler):
         global active
         host=f"127.0.0.1:{PORT}"
         if self.headers.get("Host")!=host:return self.reply({},403)
+        if not post and self.path=="/favicon.ico":return self.reply(b"",200,"image/x-icon")
         if not post and self.path=="/producer.js":
             return self.reply((HERE/"producer.js").read_bytes(),200,"application/javascript")
+        if not post and self.path in ("/session.js","/session-core.js","/session-worklet.js"):
+            return self.reply((HERE/self.path[1:]).read_bytes(),200,"application/javascript")
+        if not post and self.path=="/session":
+            return self.reply((HERE/"Session.html").read_bytes().replace(b"__SESSION__",TOKEN.encode()),200,"text/html; charset=utf-8")
         if not post and self.path=="/":
             return self.reply((HERE/"Studio.html").read_bytes().replace(b"__SESSION__",TOKEN.encode()),200,"text/html; charset=utf-8")
         if not post and re.fullmatch(r"/take-\d+-[a-f0-9]{8}\.wav",self.path):
@@ -337,12 +350,26 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=="/jobs":
                 with lock: result={"jobs":list(jobs()),"busy":active}
                 return self.reply(result)
+            if self.path=="/sessions":return self.reply({"sessions":sessions.listing(BASE),"voices":sessions.voices(BASE)})
+            if self.path.startswith("/session/"):return self.reply(sessions.load(BASE,self.path[9:]))
+            if self.path=="/library":return self.reply({"takes":sessions.library(OUT,check_wave)})
+            if self.path.startswith("/audio?src="):
+                return self.audio(sessions.audio_path(BASE,OUT,urllib.parse.unquote(self.path[11:])))
             return self.reply({},404)
         size=int(self.headers.get("Content-Length","0"))
         if size<1 or size>(2 if self.path=="/compare" else 1)*LIMIT+65536:return self.reply({"error":"Request too large or empty."},413)
+        if self.path=="/session/save":
+            if size>sessions.LIMIT_JSON:return self.reply({"error":"This session is too large to save."},413)
+            return self.reply(sessions.store(BASE,json.loads(self.rfile.read(size)),save))
         header=self.rfile.readline(min(65536,size))
         d=json.loads(header)
         if not isinstance(d,dict):raise ValueError("Invalid request")
+        if self.path in ("/clip","/voice"):
+            if size-len(header)>LIMIT:return self.reply({"error":"WAV exceeds 256 MiB."},413)
+            self.connection.settimeout(60)
+            path,seconds=sessions.receive(self.rfile,size-len(header),sessions.folder(BASE,"Sessions/Audio" if self.path=="/clip" else "Voice"),check_wave)
+            if self.path=="/voice":return self.reply({"voice":sessions.keep_voice(BASE,d.get("name"),path)})
+            return self.reply({"src":"clip:"+path.stem,"seconds":seconds})
         if self.path=="/compare":return self.compare_audio(d,size-len(header))
         if self.path in ("/budget","/advise"):
             if size!=len(header) or self.headers.get("Origin")!="http://"+host:
@@ -363,7 +390,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if self.path=="/create":
                 duration=None
-                if d["mode"]=="cover":
+                if d["mode"]!="text2music":
                     remaining=size-len(header)
                     if remaining>LIMIT:raise ValueError("WAV exceeds 256 MiB.")
                     src=tempfile.TemporaryFile()
@@ -378,6 +405,9 @@ class Handler(BaseHTTPRequestHandler):
                 j=dict(id=f"take-{time.time_ns()}-{secrets.token_hex(4)}",title=d["title"].strip()[:72] or "Untitled",params=params(d,duration))
                 addon=addon_choice(d)
                 if addon:j["addon"]=addon
+                if d.get("voice") and src:
+                    sessions.voice_path(BASE,d["voice"])
+                    j["voice"]=d["voice"]
             j.update(stage="working",msg="Preparing audio…")
             save(OUT/(j["id"]+".json"),j)
             threading.Thread(target=run,args=(j,src),daemon=True).start()
@@ -401,7 +431,7 @@ def main():
     url=f"http://127.0.0.1:{PORT}/"
     with ThreadingHTTPServer(("127.0.0.1",PORT),Handler) as server:
         print("GHS ACE Studio  •  "+url+"\nKeep this open during a render. Control-C stops the interface.")
-        webbrowser.open(url)
+        if not os.environ.get("GHS_NO_BROWSER"):webbrowser.open(url)
         try:server.serve_forever()
         except KeyboardInterrupt:pass
 

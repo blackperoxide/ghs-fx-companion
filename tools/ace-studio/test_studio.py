@@ -103,6 +103,39 @@ class Studio(unittest.TestCase):
         self.call("/create",self.p,WAV)
         self.wait()
         return self.call("/jobs")["jobs"][0]
+    def test_sessions(self):
+        self.assertIn(b"heard",self.call("/session-core.js"))
+        c=self.call("/clip",{"name":"vox"},WAV)
+        self.assertEqual(c["seconds"],10)
+        self.assertEqual(self.call("/clip",{"name":"again"},WAV)["src"],c["src"])
+        self.assertEqual(self.call("/audio?src="+c["src"]),WAV)
+        (s.OUT/"Set_12 & me #1.wav").write_bytes(WAV)
+        lib=self.call("/library")["takes"]
+        self.assertEqual([lib[0]["name"],lib[0]["seconds"]],["Set_12 & me #1",10])
+        self.assertEqual(self.call("/audio?src=render%3ASet_12%20%26%20me%20%231.wav"),WAV)
+        for bad in ("render:../x.wav","clip:../../etc","render:/etc/passwd","file:x"):self.call("/audio?src="+bad,code=400)
+        song=dict(id="sabc1234",name="Hold Me",tracks=[])
+        self.call("/session/save",song)
+        self.call("/session/save",dict(song,name="Hold Me 2"))
+        self.assertEqual(self.call("/session/sabc1234")["name"],"Hold Me 2")
+        self.assertEqual(self.call("/sessions")["sessions"][0]["name"],"Hold Me 2")
+        self.call("/session/save",dict(song,id="../../x"),code=400)
+        self.call("/session/..%2f..%2fx",code=400)
+        self.call("/clip",{"name":"bad"},WAV[:-50],code=400)
+        self.assertEqual(len(list((s.BASE/"Sessions/Audio").iterdir())),1)
+    def test_voice_and_redo(self):
+        self.assertEqual(self.call("/voice",{"name":"../Me!"},WAV)["voice"],"Me")
+        self.assertEqual(self.call("/voice",{"name":"Me"},WAV)["voice"],"Me 2")
+        self.p.update(mode="repaint",start=2,end=6,voice="Me",bpm=74,key="F minor")
+        self.create()
+        sent=self.mock.submissions[-1]
+        for part in (b'name="reference_audio"',b'repaint',b'name="repainting_start"\r\n\r\n2.0',b'name="repainting_end"\r\n\r\n6.0',b'explicit',b'F minor',b'name="bpm"\r\n\r\n74'):self.assertIn(part,sent)
+        self.assertEqual(sent.count(WAV),2)
+        self.call("/create",dict(self.p,end=60),WAV,code=400)
+        self.call("/create",dict(self.p,voice="Nobody"),WAV,code=400)
+        self.call("/create",dict(self.p,mode="cover",voice=""),WAV)
+        self.wait()
+        self.assertNotIn(b"reference_audio",self.mock.submissions[-1])
     def test_producer_routes(self):
         origin="http://127.0.0.1:%s"%s.PORT
         self.assertIn(b"measureSource",self.call("/producer.js"))

@@ -18,6 +18,8 @@ class Browser(unittest.TestCase):
             mock.gate.set()
             mock.case=''
             mock.submissions=[]
+            mock.lora_calls=[]
+            mock.lora=dict(ready=True,path=None,use=False,scale=1.0)
             web=ts.server(s.Handler)
             s.PORT,s.API=web.server_port,mock.server_port
             s.BASE=Path(tmp)
@@ -27,7 +29,7 @@ class Browser(unittest.TestCase):
                 installed=Path(pw.chromium.executable_path).exists()
                 if not installed and not shutil.which('google-chrome'):self.skipTest('Install Playwright Chromium or Google Chrome')
                 b=pw.chromium.launch(executable_path=None if installed else shutil.which('google-chrome'))
-                page=b.new_page()
+                page=b.new_page(bypass_csp=True)
                 page.set_default_timeout(4000)
                 errors=[]
                 page.on('pageerror',lambda e:errors.append(str(e)))
