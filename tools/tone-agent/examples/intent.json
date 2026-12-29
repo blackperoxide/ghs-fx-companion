@@ -1,0 +1,12 @@
+{
+  "schema": "ghs-tone-intent-v1",
+  "name": "My hummed idea into a warm moving texture",
+  "intent": "Keep my melody and phrasing, make the sound warm, gently unstable and spacious without burying the attack.",
+  "source_mode": "hum",
+  "axes": {"drive": 3, "brightness": 4, "space": 7, "movement": 6, "punch": 4, "width": 6, "lofi": 2},
+  "stages": [
+    {"name": "Melody instrument", "category": "instrument", "candidates": [{"plugin": "Test Synth", "brand": "Demo Vendor"}]},
+    {"name": "Soft saturation", "category": "effect", "candidates": [{"plugin": "Test Tape", "brand": "Demo Vendor"}]},
+    {"name": "Moving space", "category": "effect", "candidates": [{"plugin": "Test Delay", "brand": "Demo Vendor"}]}
+  ]
+}
