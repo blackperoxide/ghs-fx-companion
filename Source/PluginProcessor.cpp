@@ -413,7 +413,8 @@ void GHSFXCompanionProcessor::processSlot(int index, juce::AudioBuffer<float>& a
 
     const bool wantsHostMidi = slot.midiEnabledParam->get();
     const bool isVoiceTarget = (index == voiceTarget && voiceMidi.getNumEvents() > 0);
-    const bool wantsMidSide = slot.midSideParam->get() && audio.getNumChannels() == 2;
+    const bool sourceInstrument = slot.plugin->getMainBusNumInputChannels() == 0;
+    const bool wantsMidSide = !sourceInstrument && slot.midSideParam->get() && audio.getNumChannels() == 2;
 
     // A plugin with an enabled extra bus (our sidechain, or one it refused to
     // disable) expects a buffer with all its channels. Give it a wider one:
@@ -436,8 +437,9 @@ void GHSFXCompanionProcessor::processSlot(int index, juce::AudioBuffer<float>& a
     {
         sidechainWide.setSize(width, numSamples, false, false, true);
         sidechainWide.clear();
-        for (int c = 0; c < sharedChannels; ++c)
-            sidechainWide.copyFrom(c, 0, audio, c, 0, numSamples);
+        if (!sourceInstrument)
+            for (int c = 0; c < sharedChannels; ++c)
+                sidechainWide.copyFrom(c, 0, audio, c, 0, numSamples);
 
         auto* scBus = slot.sidechainOn ? slot.plugin->getBus(true, 1) : nullptr;
         if (scBus != nullptr && scBus->isEnabled())
@@ -448,6 +450,10 @@ void GHSFXCompanionProcessor::processSlot(int index, juce::AudioBuffer<float>& a
                 sidechainWide.copyFrom(first + c, 0, dryInput, juce::jmin(c, dryChannels - 1), 0, numSamples);
         }
     }
+
+    // A source instrument renders into an empty buffer, never the raw hum.
+    if (sourceInstrument && !useWide)
+        target.clear();
 
     // Host MIDI alone goes in as the shared buffer, exactly as before (so a MIDI
     // effect's output still reaches later slots). Anything else - Voice's notes,
@@ -628,7 +634,8 @@ void GHSFXCompanionProcessor::loadPluginIntoSlot(int slotIndex,
         description,
         currentSampleRate,
         currentBlockSize,
-        [this, slotIndex, onComplete, notifyController, pluginName = description.name](std::unique_ptr<juce::AudioPluginInstance> instance, const juce::String& error)
+        [this, slotIndex, onComplete, notifyController, pluginName = description.name,
+         isInstrument = description.isInstrument](std::unique_ptr<juce::AudioPluginInstance> instance, const juce::String& error)
         {
             if (instance == nullptr)
             {
@@ -654,9 +661,13 @@ void GHSFXCompanionProcessor::loadPluginIntoSlot(int slotIndex,
             // It also tries to disable every non-main bus (sidechain, aux outs).
             // Only the *main* buses have to match: if a plugin refuses to disable an
             // extra bus, processSlot hands it a correspondingly wider buffer.
-            instance->setPlayConfigDetails(requiredIns, requiredOuts, currentSampleRate, currentBlockSize);
+            // Source instruments (e.g. Serum 2) legitimately have zero audio inputs.
+            // Their outputs must still match the rack, but the input is replaced by MIDI synthesis.
+            const bool isSourceInstrument = isInstrument && instance->getMainBusNumInputChannels() == 0;
+            const int hostedIns = isSourceInstrument ? 0 : requiredIns;
+            instance->setPlayConfigDetails(hostedIns, requiredOuts, currentSampleRate, currentBlockSize);
 
-            if (instance->getMainBusNumInputChannels() != requiredIns
+            if (instance->getMainBusNumInputChannels() != hostedIns
                 || instance->getMainBusNumOutputChannels() != requiredOuts)
             {
                 // The slot's previous plugin (if any) is left exactly as it was.
@@ -671,7 +682,7 @@ void GHSFXCompanionProcessor::loadPluginIntoSlot(int slotIndex,
             // take (same width as the track first, then mono, then stereo) - only
             // switched on when the user asks for it.
             auto sidechainSet = juce::AudioChannelSet::disabled();
-            if (instance->getBusCount(true) > 1)
+            if (!isSourceInstrument && instance->getBusCount(true) > 1)
             {
                 for (const auto& candidate : { juce::AudioChannelSet::canonicalChannelSet(requiredIns),
                                                juce::AudioChannelSet::mono(),
