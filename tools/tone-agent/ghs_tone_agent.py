@@ -9,7 +9,7 @@ from pathlib import Path
 
 AXES = {"drive", "brightness", "space", "movement", "punch", "width", "lofi"}
 MODES = {"audio", "hum", "midi"}
-DEFAULT_SCAN = Path.home() / "Library/Application Support/GHS FX Companion/KnownPlugins.xml"
+DEFAULT_SCAN = Path.home() / "Library/GHS FX Companion/KnownPlugins.xml"
 
 def fail(msg):
     raise ValueError(msg)
