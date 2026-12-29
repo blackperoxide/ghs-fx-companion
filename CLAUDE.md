@@ -1,5 +1,25 @@
 # Handoff: GHS FX Companion
 
+## Record & Suggest for every track type (branch `chain-recommender-port`, 2026-12-29)
+Based on `main`. Record & Suggest used to build drum chains only. A picker beside the button now
+chooses Drums / Guitar / Bass / Vocals / Keys / Atmosphere (remembered in localStorage); the choice
+goes to `stopToneCaptureAndAnalyze(trackType)`.
+- `Source/ChainVariants.*` replaces `DrumChainVariants.*`. Drums, guitar, atmosphere, vocals are slot
+  chains (include rule + nearest variant center); bass and keys use the nearest vibe's hand-written
+  chain. Include rules are data: always / gte / lte / lt / all / any / not. An axis a variant's
+  center leaves out adds no distance (same as the web app; the old drum port treated it as 0).
+- Data: `Resources/chain_variants.json` + `axis_config.json` (now 7 vibes, incl. Nu-Metal and
+  Post-Hardcore) are WRITTEN by ghs-fx-chain-builder's `scripts/export-companion-data.ts`
+  (`npx tsx scripts/export-companion-data.ts ../ghs-fx-companion`). Never hand-edit them; change the
+  web app's lib/*-chain-variants.ts and re-export.
+- Header now reads "Guitar chain · closest vibe: Nu-Metal" (vibe label, not id).
+VERIFIED: `JUCE_DIR=../juce tools/build_chain_variants_test.sh` - 1,661 checks: the native builder
+matches the web app's chains at 407 points (every vibe + 400 random), bass/keys for every vibe,
+labels, track keys. ToneRecommendation, PluginProcessor, PluginEditor, ChainVariants pass
+`g++ -fsyntax-only -Wall -Wextra` against JUCE 8.0.4 (Linux, BinaryData stand-in). UI picker
+exercised in Chromium with a stubbed bridge (sends "guitar", header right, choice remembered).
+NOT verified: a full plugin build or link (no GTK/WebKit here), macOS, Logic, a real recording.
+
 ## Riff House hands, 3D guitar, results (branch `riffhouse-hands-stage`, 2026-12-27)
 Based on `ghs-studio-full`. Goal: show the picking and fretting hand, and make practice rewarding.
 - `rh-coach.js` (pure logic, Node-testable: `node tools/test_rh_coach.js`, 18 checks): picks a finger for

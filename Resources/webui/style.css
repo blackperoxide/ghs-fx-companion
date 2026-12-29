@@ -126,6 +126,7 @@ html, body {
 .btn-record:hover { border-color: rgba(226, 86, 79, 0.8); box-shadow: 0 0 0 3px var(--danger-dim); }
 .btn-record.recording { background: linear-gradient(180deg, #5c2a2a, #401414); }
 .btn-record.busy { opacity: 0.7; }
+.suggest-track { width: auto; padding: 6px 8px; }
 
 .rec-dot {
   width: 8px; height: 8px; border-radius: 50%;

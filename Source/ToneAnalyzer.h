@@ -8,7 +8,7 @@
  * Captures live audio from this plugin's own input (so it works on whatever
  * track it's inserted on in Logic - no separate audio-routing setup) and
  * estimates where that audio sits in the same 7-axis space the web app's
- * text-prompt matcher uses, so GHSDrumChainVariants::buildDrumChain() can
+ * text-prompt matcher uses, so GHSChainVariants::buildChain() can
  * suggest a chain for it exactly the same way it would for a typed prompt.
  *
  * This characterizes the *raw* tone that's already coming in (bright/dark,

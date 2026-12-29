@@ -95,6 +95,24 @@
       "punch": 6,
       "width": 4,
       "lofi": 1
+    },
+    "nu-metal": {
+      "drive": 9,
+      "brightness": 3,
+      "space": 3,
+      "movement": 3,
+      "punch": 8,
+      "width": 7,
+      "lofi": 4
+    },
+    "post-hardcore": {
+      "drive": 8,
+      "brightness": 7,
+      "space": 6,
+      "movement": 4,
+      "punch": 7,
+      "width": 8,
+      "lofi": 2
     }
   }
 }

@@ -673,6 +673,16 @@ document.getElementById("scanBtn").addEventListener("click", async () => {
 
 const recordBtn = document.getElementById("recordBtn");
 const recordBtnLabel = document.getElementById("recordBtnLabel");
+const suggestTrack = document.getElementById("suggestTrack");
+const SUGGEST_TRACK_KEY = "ghs.suggestTrack";
+const TRACK_LABELS = { drums: "Drums", guitar: "Guitar", bass: "Bass", vocals: "Vocals", keys: "Keys", atmosphere: "Atmosphere" };
+try {
+  const saved = localStorage.getItem(SUGGEST_TRACK_KEY);
+  if (saved && TRACK_LABELS[saved]) suggestTrack.value = saved;
+} catch (e) { /* storage unavailable - keep Drums */ }
+suggestTrack.addEventListener("change", () => {
+  try { localStorage.setItem(SUGGEST_TRACK_KEY, suggestTrack.value); } catch (e) { /* ignore */ }
+});
 
 recordBtn.addEventListener("click", async () => {
   if (recordBtn.classList.contains("busy")) return;
@@ -681,7 +691,7 @@ recordBtn.addEventListener("click", async () => {
     recordBtn.classList.add("busy");
     recordBtn.classList.remove("recording");
     recordBtnLabel.textContent = "Analyzing...";
-    const result = await callNative("stopToneCaptureAndAnalyze");
+    const result = await callNative("stopToneCaptureAndAnalyze", suggestTrack.value);
     recordBtn.classList.remove("busy");
     recordBtnLabel.textContent = "Record & Suggest";
     if (result && result.stages) showSuggestions(result);
@@ -705,7 +715,7 @@ function showSuggestions(payload) {
   header.className = "suggest-header";
   header.innerHTML = payload.sourceLabel
     ? "<span class=\"vibe\">" + escapeHtml(payload.sourceLabel) + "</span>"
-    : "Closest of your 5 original vibes: <span class=\"vibe\">" + escapeHtml(payload.nearestVibe || "-") + "</span>";
+    : escapeHtml(TRACK_LABELS[payload.trackType] || "Drums") + " chain \u00b7 closest vibe: <span class=\"vibe\">" + escapeHtml(payload.nearestVibe || "-") + "</span>";
   wrap.appendChild(header);
 
   if (!payload.stages || payload.stages.length === 0) {

@@ -2,12 +2,13 @@
 #include "RecipeImport.h"
 
 std::vector<GHSToneRecommendation::SuggestedStage> GHSToneRecommendation::recommend(
+    GHSChainVariants::TrackType trackType,
     const GHSChainAxes::AxisScores& axes,
     const juce::Array<juce::PluginDescription>& knownPlugins)
 {
     std::vector<SuggestedStage> result;
 
-    for (auto& built : GHSDrumChainVariants::buildDrumChain(axes))
+    for (auto& built : GHSChainVariants::buildChain(trackType, axes))
     {
         SuggestedStage stage;
         stage.id = built.id;

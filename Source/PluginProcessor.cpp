@@ -1143,6 +1143,7 @@ void GHSFXCompanionProcessor::startToneCapture()
 }
 
 void GHSFXCompanionProcessor::stopToneCaptureAndAnalyze(
+    GHSChainVariants::TrackType trackType,
     std::function<void(std::vector<GHSToneRecommendation::SuggestedStage>, juce::String)> onComplete)
 {
     jassert(juce::MessageManager::getInstance()->isThisTheMessageThread());
@@ -1156,11 +1157,11 @@ void GHSFXCompanionProcessor::stopToneCaptureAndAnalyze(
     // both too slow for the message thread (would freeze the UI) and not
     // real-time safe (irrelevant here since we're off the audio thread, but the
     // point stands - this genuinely needs its own thread).
-    juce::Thread::launch([captured = std::move(captured), sampleRate, known = std::move(known), onComplete]
+    juce::Thread::launch([captured = std::move(captured), sampleRate, known = std::move(known), trackType, onComplete]
     {
         auto axes = GHSToneAnalyzer::analyze(captured, sampleRate);
-        auto stages = GHSToneRecommendation::recommend(axes, known);
-        auto nearestVibe = GHSChainAxes::nearestVibe(axes);
+        auto stages = GHSToneRecommendation::recommend(trackType, axes, known);
+        auto nearestVibe = GHSChainVariants::vibeLabel(GHSChainAxes::nearestVibe(axes));
 
         juce::MessageManager::callAsync([stages = std::move(stages), nearestVibe, onComplete]() mutable
         {

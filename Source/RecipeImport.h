@@ -36,7 +36,7 @@ namespace GHSRecipeImport
     /**
      * The same name/manufacturer fuzzy match loadAndMatch() uses per candidate,
      * exposed directly so anything else that produces a list of candidate
-     * (brand, plugin name) pairs - e.g. GHSDrumChainVariants' axis-based
+     * (brand, plugin name) pairs - e.g. GHSChainVariants' axis-based
      * suggestions - can check them against what's actually installed without
      * going through a recipe file. Returns nullptr if nothing matches well
      * enough (substring match either direction, case-insensitive).

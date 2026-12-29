@@ -57,7 +57,7 @@ private:
     void handleImportRecipe();
     void handleImportVocalChainReference(juce::WebBrowserComponent::NativeFunctionCompletion completion);
     void handleStartToneCapture();
-    void handleStopToneCaptureAndAnalyze(juce::WebBrowserComponent::NativeFunctionCompletion completion);
+    void handleStopToneCaptureAndAnalyze(const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion);
     void handleOpenHostedEditor(const juce::Array<juce::var>& args);
 
     juce::var handleVzGetParams();

@@ -152,9 +152,9 @@ GHSFXCompanionEditor::GHSFXCompanionEditor(GHSFXCompanionProcessor& p)
                 completion({});
             })
         .withNativeFunction("stopToneCaptureAndAnalyze",
-            [this](const juce::Array<juce::var>&, juce::WebBrowserComponent::NativeFunctionCompletion completion)
+            [this](const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion)
             {
-                handleStopToneCaptureAndAnalyze(completion);
+                handleStopToneCaptureAndAnalyze(args, completion);
             })
         .withNativeFunction("openHostedEditor",
             [this](const juce::Array<juce::var>& args, juce::WebBrowserComponent::NativeFunctionCompletion completion)
@@ -582,11 +582,15 @@ void GHSFXCompanionEditor::handleStartToneCapture()
     ghsProcessor.startToneCapture();
 }
 
-void GHSFXCompanionEditor::handleStopToneCaptureAndAnalyze(juce::WebBrowserComponent::NativeFunctionCompletion completion)
+void GHSFXCompanionEditor::handleStopToneCaptureAndAnalyze(const juce::Array<juce::var>& args,
+                                                            juce::WebBrowserComponent::NativeFunctionCompletion completion)
 {
+    // args[0] = the track type the UI picked ("drums", "guitar", ...); drums if missing or unknown.
+    const auto trackKey = args.isEmpty() ? juce::String("drums") : args[0].toString();
+    const auto trackType = GHSChainVariants::trackTypeFromKey(trackKey).value_or(GHSChainVariants::TrackType::Drums);
 
-    ghsProcessor.stopToneCaptureAndAnalyze(
-        [this, completion](std::vector<GHSToneRecommendation::SuggestedStage> stages, juce::String nearestVibeLabel)
+    ghsProcessor.stopToneCaptureAndAnalyze(trackType,
+        [this, completion, trackKey = GHSChainVariants::trackTypeKey(trackType)](std::vector<GHSToneRecommendation::SuggestedStage> stages, juce::String nearestVibeLabel)
         {
             // Same "next empty slot in order" assignment the old auto-load used -
             // computed here so the frontend's Load/Load All buttons can just pass
@@ -632,6 +636,7 @@ void GHSFXCompanionEditor::handleStopToneCaptureAndAnalyze(juce::WebBrowserCompo
 
             juce::DynamicObject::Ptr payload = new juce::DynamicObject();
             payload->setProperty("nearestVibe", nearestVibeLabel);
+            payload->setProperty("trackType", trackKey);
             payload->setProperty("stages", stagesVar);
             completion(juce::var(payload.get()));
         });

@@ -56,7 +56,7 @@ target_sources(GHSFXCompanion PRIVATE
     Source/RecipeImport.cpp
     Source/PluginDatabase.cpp
     Source/ChainAxes.cpp
-    Source/DrumChainVariants.cpp
+    Source/ChainVariants.cpp
     Source/ToneAnalyzer.cpp
     Source/ToneRecommendation.cpp
     Source/RiffHouseEngine.cpp
@@ -74,10 +74,9 @@ target_sources(GHSFXCompanion PRIVATE
 
 # plugin_database.json: the same categorized real-plugin database the
 # ghs-fx-chain-builder website uses (lib/data/plugin-database.json there).
-# axis_config.json / drum_stage_variants.json: the same 7-axis model and
-# per-stage variant content as that web app's lib/chain-axes.ts and
-# lib/drum-chain-variants.ts, generated from those files (see the export
-# script referenced in Source/ChainAxes.cpp / DrumChainVariants.cpp) so this
+# axis_config.json / chain_variants.json: the same 7-axis model and chain
+# content (drums, bass, guitar, keys, atmosphere, vocals) as that web app,
+# written by its scripts/export-companion-data.ts (never edit by hand) so this
 # plugin's "record and suggest" feature and the web app's prompt matcher can
 # never drift onto different data.
 # Resources/webui/*: the actual UI, served to the embedded WebBrowserComponent
@@ -88,7 +87,7 @@ juce_add_binary_data(GHSFXCompanionData
     SOURCES
         Resources/plugin_database.json
         Resources/axis_config.json
-        Resources/drum_stage_variants.json
+        Resources/chain_variants.json
         Resources/webui/index.html
         Resources/webui/style.css
         Resources/webui/app.js

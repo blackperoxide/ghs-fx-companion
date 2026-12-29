@@ -1,0 +1,3352 @@
+{
+  "vibes": [
+    {
+      "id": "clean-glitch",
+      "label": "Clean Glitch"
+    },
+    {
+      "id": "heavy-glitch",
+      "label": "Heavy Glitch / Distorted"
+    },
+    {
+      "id": "psych-trip-hop",
+      "label": "Psychedelic Trip-Hop"
+    },
+    {
+      "id": "neo-soul-triphop",
+      "label": "Neo-Soul / Trip-Hop"
+    },
+    {
+      "id": "live-organic",
+      "label": "Live / Organic (Busking-friendly)"
+    },
+    {
+      "id": "nu-metal",
+      "label": "Nu-Metal"
+    },
+    {
+      "id": "post-hardcore",
+      "label": "Post-Hardcore"
+    }
+  ],
+  "slotChains": {
+    "drums": [
+      {
+        "label": "Transient Shaping",
+        "axes": [
+          "punch",
+          "drive"
+        ],
+        "include": {
+          "type": "always"
+        },
+        "variants": [
+          {
+            "id": "transient",
+            "name": "Snap the Attack",
+            "role": "Snap the attack before anything else touches it",
+            "center": {
+              "punch": 8,
+              "drive": 3
+            },
+            "options": [
+              {
+                "brand": "Plugin Alliance",
+                "plugin": "SPL Transient Designer",
+                "tip": "Attack +3-5dB, Sustain neutral. Do this before compression, always."
+              },
+              {
+                "brand": "UAD",
+                "plugin": "API 2500 (fast attack)",
+                "tip": "Attack 3, Release 2 — use as a light transient nudge if you skip SPL."
+              }
+            ]
+          },
+          {
+            "id": "transient",
+            "name": "Exaggerate Before Smashing It",
+            "role": "Exaggerate the hit before you smash it",
+            "center": {
+              "punch": 3,
+              "drive": 9
+            },
+            "options": [
+              {
+                "brand": "Plugin Alliance",
+                "plugin": "SPL Transient Designer",
+                "tip": "Attack +6-8dB — push hard, you're about to compress it into oblivion anyway."
+              }
+            ]
+          },
+          {
+            "id": "transient",
+            "name": "Soften for the Pocket",
+            "role": "Soften slightly for that laid-back trip-hop pocket",
+            "center": {
+              "punch": 4,
+              "drive": 3
+            },
+            "options": [
+              {
+                "brand": "Plugin Alliance",
+                "plugin": "SPL Transient Designer",
+                "tip": "Attack neutral to -2dB, Sustain +3dB for a rounder, warmer hit."
+              }
+            ]
+          },
+          {
+            "id": "transient",
+            "name": "Round It Off",
+            "role": "Round it off — Questlove pocket lives in a softer, fatter hit, not a sharp click",
+            "center": {
+              "punch": 5,
+              "drive": 3
+            },
+            "options": [
+              {
+                "brand": "Plugin Alliance",
+                "plugin": "SPL Transient Designer",
+                "tip": "Attack -2 to -4dB, Sustain +2-3dB for a fatter, rounder body on kick and snare."
+              }
+            ]
+          },
+          {
+            "id": "transient",
+            "name": "Light Transient Touch",
+            "role": "Keep it natural — you're playing live",
+            "center": {
+              "punch": 6,
+              "drive": 1
+            },
+            "options": [
+              {
+                "brand": "Plugin Alliance",
+                "plugin": "SPL Transient Designer",
+                "tip": "Very light touch, +1-2dB attack max, just enough to cut through a room mix."
+              }
+            ]
+          },
+          {
+            "id": "transient",
+            "name": "Metal Kick & Snare Attack",
+            "role": "Keep every kick and snare hit audible under a wall of guitars - nu-metal and post-hardcore live on that click",
+            "center": {
+              "punch": 9,
+              "drive": 7
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "SPL Transient Designer",
+                "tip": "On the kick and snare busses (not the overheads): Attack +4-6dB, Sustain -1 to -3dB so fast double-kick stays separated."
+              },
+              {
+                "brand": "Slate Digital",
+                "plugin": "Trigger 2",
+                "tip": "Blend a sample 20-40% under the acoustic kick/snare for consistent attack at speed - the real kit stays in front."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Saturation",
+        "axes": [
+          "drive",
+          "lofi"
+        ],
+        "include": {
+          "type": "any",
+          "rules": [
+            {
+              "type": "gte",
+              "axis": "drive",
+              "value": 3
+            },
+            {
+              "type": "gte",
+              "axis": "lofi",
+              "value": 3
+            }
+          ]
+        },
+        "variants": [
+          {
+            "id": "saturation",
+            "name": "Saturation / Grit",
+            "role": "This is the character stage — where 'Deftones drum bus' lives",
+            "center": {
+              "drive": 9,
+              "lofi": 6
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "Studer A800 or Ampex ATR-102",
+                "tip": "Drive input +4-6dB for tape compression + harmonic grit before the compressor."
+              },
+              {
+                "brand": "Plugin Alliance",
+                "plugin": "Black Box HG-2",
+                "tip": "Push the input hard for a fuzzy, transistor-saturated top end."
+              },
+              {
+                "brand": "Waves",
+                "plugin": "Kramer Tape",
+                "tip": "Alternative/parallel tape saturation — flutter + wow on for extra wobble."
+              }
+            ]
+          },
+          {
+            "id": "saturation",
+            "name": "Tape Warmth",
+            "role": "The wobble/warp that defines this vibe",
+            "center": {
+              "drive": 3,
+              "lofi": 5
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "Ampex ATR-102",
+                "tip": "Drive gently, enable wow/flutter for pitch drift character."
+              },
+              {
+                "brand": "Waves",
+                "plugin": "Kramer Tape",
+                "tip": "Alternative — dial in visible flutter for a hazier, dreamlike wobble."
+              }
+            ]
+          },
+          {
+            "id": "saturation",
+            "name": "Analog Warmth",
+            "role": "Rhodes/tape warmth — the neo-soul half of this chain",
+            "center": {
+              "drive": 3,
+              "lofi": 3
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "Ampex ATR-102",
+                "tip": "Gentle drive, light wow/flutter — just enough to feel analog, not obviously warped like the psych-trip-hop chain."
+              },
+              {
+                "brand": "Waves",
+                "plugin": "Kramer Tape",
+                "tip": "Alternative — keep flutter subtle here, this is warmth not wobble."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Bus Compression",
+        "axes": [
+          "punch",
+          "drive"
+        ],
+        "include": {
+          "type": "always"
+        },
+        "variants": [
+          {
+            "id": "compression",
+            "name": "Bus Glue Compression",
+            "role": "Cohere the kit into one punch",
+            "center": {
+              "punch": 8,
+              "drive": 3
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "API 2500 Bus Compressor",
+                "tip": "Ratio 2:1, slow attack, auto release, 1-3dB GR."
+              },
+              {
+                "brand": "Waves",
+                "plugin": "SSL G-Master Buss Compressor",
+                "tip": "4:1, medium attack, 2dB GR — the classic 'glue' setting."
+              }
+            ]
+          },
+          {
+            "id": "compression",
+            "name": "Heavy Bus Compression",
+            "role": "Squash it flat, let it breathe/pump",
+            "center": {
+              "punch": 3,
+              "drive": 9
+            },
+            "options": [
+              {
+                "brand": "Waves",
+                "plugin": "CLA-76 (bus mode, blend in parallel)",
+                "tip": "All-buttons-in style, fast attack/release, blend 40-60% wet for NY-compression pump."
+              },
+              {
+                "brand": "UAD",
+                "plugin": "API 2500",
+                "tip": "Ratio 4:1+, fast attack, 6-10dB GR for real pumping."
+              }
+            ]
+          },
+          {
+            "id": "compression",
+            "name": "Glue Compression",
+            "role": "Gentle, musical cohesion — not a squash",
+            "center": {
+              "punch": 4,
+              "drive": 3
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "Neve 33609",
+                "tip": "2:1, slow attack, auto release, 1-2dB GR — smooth and musical."
+              },
+              {
+                "brand": "Waves",
+                "plugin": "SSL G-Master Buss Compressor",
+                "tip": "Light 2:1 setting if you want a brighter alternative."
+              }
+            ]
+          },
+          {
+            "id": "compression",
+            "name": "Pocket Glue",
+            "role": "Smooth, musical glue that keeps the groove sitting deep in the pocket",
+            "center": {
+              "punch": 5,
+              "drive": 3
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "Fairchild 670",
+                "tip": "Slow attack, moderate release, 2-3dB GR — the classic smooth-soul glue compressor."
+              },
+              {
+                "brand": "UAD",
+                "plugin": "Teletronix LA-2A (Silver)",
+                "tip": "Alternative — even smoother, more vintage-soul character, less obviously 'compressed.'"
+              }
+            ]
+          },
+          {
+            "id": "compression",
+            "name": "Gentle Compression",
+            "role": "Control dynamics without squashing feel",
+            "center": {
+              "punch": 6,
+              "drive": 1
+            },
+            "options": [
+              {
+                "brand": "Waves",
+                "plugin": "CLA-76 (light setting, low ratio button)",
+                "tip": "4:1, medium attack, moderate release, 2-3dB GR max."
+              }
+            ]
+          },
+          {
+            "id": "compression",
+            "name": "Punchy Bus + Parallel Smash",
+            "role": "Glue the kit lightly, then blend a crushed copy underneath so it hits hard without losing its transients",
+            "center": {
+              "punch": 8,
+              "drive": 7
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "API 2500",
+                "tip": "Drum bus: 2-3dB GR, ratio 4:1, attack 10-30ms so the stick still cracks through, Thrust on Med."
+              },
+              {
+                "brand": "UAD",
+                "plugin": "UA 1176 Rev A (parallel bus)",
+                "tip": "All-buttons-in on a parallel drum bus, 10-15dB GR, blended 20-30% under the dry kit."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Tone / EQ",
+        "axes": [
+          "brightness"
+        ],
+        "include": {
+          "type": "always"
+        },
+        "variants": [
+          {
+            "id": "eq",
+            "name": "Tone / EQ",
+            "role": "Shape low-end weight and top-end snap",
+            "center": {
+              "brightness": 7
+            },
+            "options": [
+              {
+                "brand": "Plugin Alliance",
+                "plugin": "bx_console SSL 4000 E EQ",
+                "tip": "HP at 40Hz, small boost 3-5kHz for stick snap."
+              },
+              {
+                "brand": "FabFilter",
+                "plugin": "Timeless 3 (as static filter)",
+                "tip": "Use only if you don't have a dedicated EQ open — Timeless 3's filter can do a gentle tilt in a pinch."
+              }
+            ]
+          },
+          {
+            "id": "eq",
+            "name": "Aggressive EQ",
+            "role": "Carve space, add aggression",
+            "center": {
+              "brightness": 6
+            },
+            "options": [
+              {
+                "brand": "Plugin Alliance",
+                "plugin": "bx_console Neve 88RS",
+                "tip": "Boost 2-4kHz hard for snare/click aggression, HP 50-60Hz."
+              },
+              {
+                "brand": "UAD",
+                "plugin": "Helios Type 69",
+                "tip": "Alternative character EQ — musical top-end boost."
+              }
+            ]
+          },
+          {
+            "id": "eq",
+            "name": "Warm Body EQ",
+            "role": "Boost the low-mid body that makes the drums feel 'thick,' not muddy",
+            "center": {
+              "brightness": 4
+            },
+            "options": [
+              {
+                "brand": "Plugin Alliance",
+                "plugin": "bx_console Neve 88RS",
+                "tip": "Gentle boost 150-250Hz for body, small dip 400Hz to avoid boxiness, soft top-end roll-off above 9kHz."
+              }
+            ]
+          },
+          {
+            "id": "eq",
+            "name": "Tone Shaping",
+            "role": "Warm low-mid, rolled-off harsh highs",
+            "center": {
+              "brightness": 3
+            },
+            "options": [
+              {
+                "brand": "Plugin Alliance",
+                "plugin": "bx_console SSL 4000 E EQ",
+                "tip": "Gentle low shelf boost ~100Hz, high shelf cut above 10kHz for that dusty trip-hop top end."
+              }
+            ]
+          },
+          {
+            "id": "eq",
+            "name": "EQ for Live Cut-Through",
+            "role": "Carve room for the kit in a live mix",
+            "center": {
+              "brightness": 5
+            },
+            "options": [
+              {
+                "brand": "Plugin Alliance",
+                "plugin": "bx_console Neve 88RS",
+                "tip": "HP 80Hz, gentle presence boost 2-3kHz."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Modulation / Movement",
+        "axes": [
+          "movement",
+          "space"
+        ],
+        "include": {
+          "type": "gte",
+          "axis": "movement",
+          "value": 4
+        },
+        "variants": [
+          {
+            "id": "modulation",
+            "name": "Modulation / Movement",
+            "role": "The psychedelic swirl",
+            "center": {
+              "movement": 8,
+              "space": 8
+            },
+            "options": [
+              {
+                "brand": "Waves",
+                "plugin": "MondoMod",
+                "tip": "Slow, subtle rate — tremolo/phaser blend on parallel bus for a breathing, psychedelic motion."
+              },
+              {
+                "brand": "UAD",
+                "plugin": "Moog Multimode Filter",
+                "tip": "Slow LFO sweep, low resonance, for a filtered dream-wash on toms/percussion."
+              }
+            ]
+          },
+          {
+            "id": "modulation",
+            "name": "Subtle Shimmer",
+            "role": "A whisper of movement — Rhodes-adjacent, not psychedelic-wide",
+            "center": {
+              "movement": 6,
+              "space": 5
+            },
+            "options": [
+              {
+                "brand": "Waves",
+                "plugin": "MondoMod",
+                "tip": "Very low depth, slow rate, chorus-leaning blend on a parallel bus — should be felt, not noticed."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Glitch Send",
+        "axes": [
+          "movement",
+          "lofi"
+        ],
+        "include": {
+          "type": "any",
+          "rules": [
+            {
+              "type": "gte",
+              "axis": "movement",
+              "value": 3
+            },
+            {
+              "type": "gte",
+              "axis": "lofi",
+              "value": 3
+            }
+          ]
+        },
+        "variants": [
+          {
+            "id": "glitch-fx",
+            "name": "Glitch Send (subtle)",
+            "role": "One or two stutter/reverse moments per bar, on a send",
+            "center": {
+              "movement": 2,
+              "lofi": 2
+            },
+            "options": [
+              {
+                "brand": "Kilohearts",
+                "plugin": "Stutter",
+                "tip": "One or two short stutter triggers per phrase, tempo-synced, gate mix low (20-35%) so it reads as an accent, not a gimmick."
+              },
+              {
+                "brand": "FabFilter",
+                "plugin": "Timeless 3",
+                "tip": "Backup option — short 1/32-1/16 delay with high feedback, automate the mix in/out to fake a stutter roll if Kilohearts isn't loaded."
+              }
+            ]
+          },
+          {
+            "id": "glitch-fx",
+            "name": "Texture Accent (light touch)",
+            "role": "One glitch moment per section max — texture, not a genre statement",
+            "center": {
+              "movement": 1,
+              "lofi": 1
+            },
+            "options": [
+              {
+                "brand": "Kilohearts",
+                "plugin": "Stutter",
+                "tip": "Very occasional, low mix — a single stutter on a fill into a chorus, not a recurring effect. This chain is about groove, not glitch."
+              }
+            ]
+          },
+          {
+            "id": "glitch-fx",
+            "name": "Glitch / Stutter Send",
+            "role": "Chaotic breaks, reversed hits, filter chokes",
+            "center": {
+              "movement": 8,
+              "lofi": 8
+            },
+            "options": [
+              {
+                "brand": "Kilohearts",
+                "plugin": "Stutter + Bitcrush (chained)",
+                "tip": "Stutter set to fast/chaotic mode into Bitcrush for a genuinely crushed, bar-synced chaos edit on fills — this is the real deal, not a fake-out."
+              },
+              {
+                "brand": "FabFilter",
+                "plugin": "Timeless 3",
+                "tip": "Backup/parallel layer — extreme feedback + ping-pong + reverse mode for chopped fill moments."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Delay Throws",
+        "axes": [
+          "space",
+          "movement"
+        ],
+        "include": {
+          "type": "gte",
+          "axis": "space",
+          "value": 4
+        },
+        "variants": [
+          {
+            "id": "delay-fx",
+            "name": "Delay Throws",
+            "role": "Three-part transition-style tails (Frank Ocean-esque)",
+            "center": {
+              "space": 7,
+              "movement": 5
+            },
+            "options": [
+              {
+                "brand": "FabFilter",
+                "plugin": "Timeless 3",
+                "tip": "Dotted-8th ping-pong, moderate feedback, filtered repeats — automate a throw at section transitions."
+              }
+            ]
+          },
+          {
+            "id": "delay-fx",
+            "name": "Delay",
+            "role": "Trip-hop haze layered on top of the foundation",
+            "center": {
+              "space": 4,
+              "movement": 3
+            },
+            "options": [
+              {
+                "brand": "FabFilter",
+                "plugin": "Timeless 3",
+                "tip": "Dotted-8th, filtered repeats, moderate feedback — same washy-transition move, used more sparingly."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Room / Space",
+        "axes": [
+          "space",
+          "width"
+        ],
+        "include": {
+          "type": "always"
+        },
+        "variants": [
+          {
+            "id": "space",
+            "name": "Room / Space",
+            "role": "Glue the kit into the mix without washing out the transient",
+            "center": {
+              "space": 2,
+              "width": 4
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "Capitol Chambers or EMT 140",
+                "tip": "Short pre-delay, 0.8-1.2s decay, low mix (8-15%)."
+              },
+              {
+                "brand": "Waves",
+                "plugin": "H-Reverb",
+                "tip": "Room algorithm, HF damping up, keep it under the transient designer stage in the signal path (post-EQ, parallel send)."
+              }
+            ]
+          },
+          {
+            "id": "space",
+            "name": "Space / Crush",
+            "role": "Lo-fi width and decay",
+            "center": {
+              "space": 4,
+              "width": 6
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "EMT 140 Plate",
+                "tip": "Short decay, high mix on chorus hits only (automate)."
+              },
+              {
+                "brand": "Waves",
+                "plugin": "H-Delay",
+                "tip": "Synced slap-back for aggressive fill tails."
+              }
+            ]
+          },
+          {
+            "id": "space",
+            "name": "Space (Wide, Hazy)",
+            "role": "Wide, hazy, but controlled",
+            "center": {
+              "space": 9,
+              "width": 8
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "Capitol Chambers",
+                "tip": "Long-ish decay (1.5-2.5s), heavy pre-delay, low-passed return for a hazy back wall."
+              },
+              {
+                "brand": "Waves",
+                "plugin": "H-Reverb",
+                "tip": "Hall/plate blend, damp highs for warmth."
+              }
+            ]
+          },
+          {
+            "id": "space",
+            "name": "Space (Grounded)",
+            "role": "Warm room, not a hazy wash — keep the groove grounded",
+            "center": {
+              "space": 5,
+              "width": 5
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "Capitol Chambers",
+                "tip": "Shorter decay than a wide wash (0.8-1.4s), moderate pre-delay, low-passed return."
+              }
+            ]
+          },
+          {
+            "id": "space",
+            "name": "Minimal Room",
+            "role": "Just enough space to feel natural outdoors/on stage",
+            "center": {
+              "space": 1,
+              "width": 3
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "EMT 140 Plate (low mix)",
+                "tip": "5-10% mix only — for a festival/busking set, less reverb reads clearer outdoors."
+              }
+            ]
+          },
+          {
+            "id": "space",
+            "name": "Tight Room, Wide Kit",
+            "role": "Real room size from the kit's own room mics, plus a short chamber on the snare only - big, but never washy under fast riffs",
+            "center": {
+              "space": 3,
+              "width": 7
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "Capitol Chambers",
+                "tip": "Snare send only: Chamber 4, decay 0.7-1.0s, 20ms pre-delay, HPF 300Hz on the return. Keep the kick dry."
+              },
+              {
+                "brand": "UAD",
+                "plugin": "Hitsville Reverb Chambers",
+                "tip": "Alternative - same short snare-only send, a touch darker and denser."
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "guitar": [
+      {
+        "label": "Noise Gate",
+        "axes": [
+          "drive",
+          "space"
+        ],
+        "include": {
+          "type": "gte",
+          "axis": "drive",
+          "value": 6
+        },
+        "variants": [
+          {
+            "id": "gate",
+            "name": "Hard Gate for Palm Mutes",
+            "role": "Cut the hiss between chugs so palm-muted riffs stop dead - the core of nu-metal and breakdown tightness",
+            "center": {
+              "drive": 9,
+              "space": 2
+            },
+            "options": [
+              {
+                "brand": "Neural DSP",
+                "plugin": "Archetype Misha Mansoor X (built-in gate)",
+                "tip": "Gate first in the plugin's chain, before the amp. Set the threshold just above the hiss with the strings muted; fast release so chugs stop dead."
+              },
+              {
+                "brand": "Kilohearts",
+                "plugin": "kHs Gate",
+                "tip": "Use in front of any amp sim without a gate of its own: same idea, fast attack, 20-60ms release."
+              }
+            ]
+          },
+          {
+            "id": "gate",
+            "name": "Soft Gate for Ringing Chords",
+            "role": "Kill the hiss but let open, dissonant chords ring out - post-hardcore parts breathe between hits",
+            "center": {
+              "drive": 7,
+              "space": 6
+            },
+            "options": [
+              {
+                "brand": "Neural DSP",
+                "plugin": "Archetype Misha Mansoor X (built-in gate)",
+                "tip": "Lower threshold and a slower release (150-300ms) than for chugs, so sustained chords decay naturally instead of being chopped."
+              },
+              {
+                "brand": "iZotope",
+                "plugin": "Neutron 4 Gate",
+                "tip": "Alternative with a visible gain-reduction curve - easier to set a gentle release by eye."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Boost Into the Amp",
+        "axes": [
+          "drive",
+          "lofi"
+        ],
+        "include": {
+          "type": "gte",
+          "axis": "drive",
+          "value": 7
+        },
+        "variants": [
+          {
+            "id": "boost",
+            "name": "Tight Boost",
+            "role": "A clean boost in front of a high-gain amp tightens the low end and sharpens pick attack without adding fizz",
+            "center": {
+              "drive": 9,
+              "lofi": 2
+            },
+            "options": [
+              {
+                "brand": "Neural DSP",
+                "plugin": "Archetype Misha Mansoor X (overdrive pedal)",
+                "tip": "Classic metal boost: pedal gain near 0, level high, tone around noon. Use it to tighten, not to add distortion."
+              },
+              {
+                "brand": "Plugin Alliance",
+                "plugin": "bx_metal2",
+                "tip": "Alternative in front of a cleaner amp: low gain, the low end kept tight, so it acts as a pushy boost rather than the whole distortion."
+              }
+            ]
+          },
+          {
+            "id": "boost",
+            "name": "Grit Boost",
+            "role": "A dirtier front end for the rawer, scratchier nu-metal guitar sound",
+            "center": {
+              "drive": 8,
+              "lofi": 6
+            },
+            "options": [
+              {
+                "brand": "Soundtoys",
+                "plugin": "Little Radiator",
+                "tip": "Before the amp, drive about a third and mix 50-70% - adds raw grit and compression the amp then saturates."
+              },
+              {
+                "brand": "Soundtoys",
+                "plugin": "Decapitator",
+                "tip": "Alternative: E (Neve-style) at low drive in front of the amp for a thicker, rougher attack."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Amp + Cab",
+        "axes": [
+          "drive",
+          "brightness",
+          "punch"
+        ],
+        "include": {
+          "type": "always"
+        },
+        "variants": [
+          {
+            "id": "amp",
+            "name": "Modern High-Gain Amp",
+            "role": "Tight, articulate high gain for fast riffs and palm mutes",
+            "center": {
+              "drive": 9,
+              "brightness": 6,
+              "punch": 8
+            },
+            "options": [
+              {
+                "brand": "Neural DSP",
+                "plugin": "Archetype Misha Mansoor X",
+                "tip": "Pick its tightest high-gain amp. Gain lower than feels right (double-tracking adds weight), mids around 6, built-in cab with two mics blended."
+              },
+              {
+                "brand": "Neural DSP",
+                "plugin": "Archetype Rabea X",
+                "tip": "Alternative with a slightly rounder high-gain voice. Same rule: less gain than you think."
+              }
+            ]
+          },
+          {
+            "id": "amp",
+            "name": "Low-Tuned Nu-Metal Amp",
+            "role": "Heavy, scooped low end for drop-tuned riffs that still cuts through the mix",
+            "center": {
+              "drive": 9,
+              "brightness": 3,
+              "punch": 7
+            },
+            "options": [
+              {
+                "brand": "Softube",
+                "plugin": "Metal Amp Room",
+                "tip": "Big, scooped high gain. Scoop the mids gently (around 4 of 10). Too much scoop and the guitar vanishes once drums and bass are in."
+              },
+              {
+                "brand": "IK Multimedia",
+                "plugin": "AmpliTube 5",
+                "tip": "Pick a modern high-gain head and a 4x12 cab. Same scoop rule, and keep the low end tight with the boost in front."
+              },
+              {
+                "brand": "Neural DSP",
+                "plugin": "Archetype Rabea X",
+                "tip": "Archetype option for drop-B/A riffs. Lower the bass knob as the tuning drops, so the low end stays defined."
+              }
+            ]
+          },
+          {
+            "id": "amp",
+            "name": "Mid-Forward Post-Hardcore Amp",
+            "role": "Bright, mid-heavy gain so dissonant chords and riffs stay clear - more bite, less scoop",
+            "center": {
+              "drive": 7,
+              "brightness": 7,
+              "punch": 7
+            },
+            "options": [
+              {
+                "brand": "Neural DSP",
+                "plugin": "Archetype Misha Mansoor X",
+                "tip": "Rhythm/crunch amp with the mids up (6-7). Chords need the mids to stay readable under vocals."
+              },
+              {
+                "brand": "Universal Audio",
+                "plugin": "UADx Lion 68 Super Lead Amp",
+                "tip": "Plexi-style crunch with bite - great for open, dissonant chord parts and lead lines."
+              },
+              {
+                "brand": "IK Multimedia",
+                "plugin": "TONEX",
+                "tip": "Alternative: load a captured high-gain or crunch amp you like."
+              }
+            ]
+          },
+          {
+            "id": "amp",
+            "name": "Crunch / Edge of Breakup",
+            "role": "Light drive that cleans up with picking dynamics - verses, builds, and the quiet half of a quiet/loud song",
+            "center": {
+              "drive": 5,
+              "brightness": 6,
+              "punch": 6
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "UAD Marshall Plexi Super Lead 1959",
+                "tip": "Volume to edge of breakup and let picking strength do the rest."
+              },
+              {
+                "brand": "Universal Audio",
+                "plugin": "UADx Ruby 63 Top Boost Amp",
+                "tip": "Chimey, mid-forward crunch for arpeggios that need a little hair."
+              }
+            ]
+          },
+          {
+            "id": "amp",
+            "name": "Clean Amp",
+            "role": "A clean platform for arpeggios, intros and ambient parts",
+            "center": {
+              "drive": 1,
+              "brightness": 6,
+              "punch": 5
+            },
+            "options": [
+              {
+                "brand": "Neural DSP",
+                "plugin": "Archetype Cory Wong X",
+                "tip": "Clean amp with its compressor on - even, glassy arpeggios."
+              },
+              {
+                "brand": "Universal Audio",
+                "plugin": "UADx Dream 65 Reverb Amp",
+                "tip": "Classic clean with spring reverb, warmer and rounder."
+              },
+              {
+                "brand": "Tone King",
+                "plugin": "Tone King Imperial MKII",
+                "tip": "Alternative: a full, round clean that takes pedals well."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Shape EQ",
+        "axes": [
+          "drive",
+          "brightness"
+        ],
+        "include": {
+          "type": "always"
+        },
+        "variants": [
+          {
+            "id": "eq",
+            "name": "Carve the Heavy Rhythm",
+            "role": "Leave the lows to bass and kick, tame fizz, and control boom on palm mutes",
+            "center": {
+              "drive": 8,
+              "brightness": 5
+            },
+            "options": [
+              {
+                "brand": "FabFilter",
+                "plugin": "Pro-Q 3",
+                "tip": "HPF 80-100Hz (60-70Hz for drop B/A), LPF 9-11kHz, dynamic cut 150-250Hz that only bites on palm mutes, narrow cuts on any fizz at 3-6kHz."
+              }
+            ]
+          },
+          {
+            "id": "eq",
+            "name": "Gentle Clean Shape",
+            "role": "Clear lows and add a little sparkle, without making cleans thin",
+            "center": {
+              "drive": 2,
+              "brightness": 6
+            },
+            "options": [
+              {
+                "brand": "FabFilter",
+                "plugin": "Pro-Q 3",
+                "tip": "HPF 90-120Hz, slight dip 250-400Hz if boxy, gentle shelf at 8kHz for air."
+              },
+              {
+                "brand": "UAD",
+                "plugin": "UAD Pultec EQP-1A",
+                "tip": "Alternative: a touch of top-end boost for a silky clean."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Compression",
+        "axes": [
+          "drive",
+          "punch"
+        ],
+        "include": {
+          "type": "lt",
+          "axis": "drive",
+          "value": 6
+        },
+        "variants": [
+          {
+            "id": "compression",
+            "name": "Even Out the Cleans",
+            "role": "High-gain amps compress on their own; clean and crunch parts need help to sit steady",
+            "center": {
+              "drive": 2,
+              "punch": 5
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "UAD Teletronix LA-2A Silver",
+                "tip": "2-4dB gain reduction, slow and smooth - arpeggios stay even without sounding squashed."
+              },
+              {
+                "brand": "FabFilter",
+                "plugin": "Pro-C 2",
+                "tip": "Alternative: Opto or Clean style, 2:1, medium attack so the pick still speaks."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Double-Tracking",
+        "axes": [
+          "width",
+          "drive"
+        ],
+        "include": {
+          "type": "any",
+          "rules": [
+            {
+              "type": "gte",
+              "axis": "width",
+              "value": 6
+            },
+            {
+              "type": "gte",
+              "axis": "drive",
+              "value": 7
+            }
+          ]
+        },
+        "variants": [
+          {
+            "id": "doubling",
+            "name": "Real Doubles, Hard Left and Right",
+            "role": "The width of heavy guitars comes from separate performances, not from a plugin",
+            "center": {
+              "width": 9,
+              "drive": 8
+            },
+            "options": [],
+            "note": "Record 2 (or 4) separate takes of every rhythm part and pan them hard left/right (a second pair at 70-80% for quad-tracking). Never copy-paste one take - identical takes collapse in mono and sound phasey. With VG-IRON2, use two separate instances with different patterns or feel."
+          },
+          {
+            "id": "doubling",
+            "name": "Fake Width for Single Takes",
+            "role": "Widen a clean or lead part that only has one take",
+            "center": {
+              "width": 7,
+              "drive": 3
+            },
+            "options": [
+              {
+                "brand": "Soundtoys",
+                "plugin": "MicroShift",
+                "tip": "Style I or II, mix 20-35%, on cleans and leads only - never on heavy rhythm parts, where it smears the attack."
+              },
+              {
+                "brand": "Kilohearts",
+                "plugin": "kHs Haas",
+                "tip": "Alternative: 10-20ms on one side for a quick wide clean; check it in mono."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Modulation",
+        "axes": [
+          "movement",
+          "drive"
+        ],
+        "include": {
+          "type": "gte",
+          "axis": "movement",
+          "value": 5
+        },
+        "variants": [
+          {
+            "id": "modulation",
+            "name": "Chorus on Cleans",
+            "role": "Shimmer and depth for clean arpeggios and intros",
+            "center": {
+              "movement": 6,
+              "drive": 2
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "UAD Roland Dimension D",
+                "tip": "Mode 2 or 3 - wide and smooth without obvious wobble."
+              },
+              {
+                "brand": "Kilohearts",
+                "plugin": "kHs Chorus",
+                "tip": "Alternative: slow rate, moderate depth, 30-50% mix."
+              }
+            ]
+          },
+          {
+            "id": "modulation",
+            "name": "Phaser / Sweep on Heavy Parts",
+            "role": "Slow movement under a heavy riff or a build - the nu-metal and post-hardcore swoosh",
+            "center": {
+              "movement": 8,
+              "drive": 8
+            },
+            "options": [
+              {
+                "brand": "Soundtoys",
+                "plugin": "PhaseMistress",
+                "tip": "Slow rate synced to a bar or two, after the amp, mix 30-50%, automated in for builds and bridges."
+              },
+              {
+                "brand": "Soundtoys",
+                "plugin": "Tremolator",
+                "tip": "Alternative for rhythmic pulses: synced tremolo on a sustained chord leading into a drop."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Delay",
+        "axes": [
+          "space",
+          "brightness",
+          "drive"
+        ],
+        "include": {
+          "type": "gte",
+          "axis": "space",
+          "value": 4
+        },
+        "variants": [
+          {
+            "id": "delay-fx",
+            "name": "Slapback on Rhythms",
+            "role": "A single short echo adds size to heavy rhythms without washing them out",
+            "center": {
+              "space": 4,
+              "drive": 8
+            },
+            "options": [
+              {
+                "brand": "Soundtoys",
+                "plugin": "EchoBoy",
+                "tip": "Single echo 80-120ms, no feedback, 10-15% mix, low-passed repeats."
+              }
+            ]
+          },
+          {
+            "id": "delay-fx",
+            "name": "Dotted-Eighth Lead Delay",
+            "role": "The post-hardcore lead and clean-part delay - rhythmic repeats that fill the gaps",
+            "center": {
+              "space": 6,
+              "brightness": 7,
+              "drive": 5
+            },
+            "options": [
+              {
+                "brand": "Soundtoys",
+                "plugin": "EchoBoy",
+                "tip": "Dotted 1/8 synced, feedback 25-35%, mix 20-30%, high- and low-cut on the repeats so they sit behind the dry signal."
+              },
+              {
+                "brand": "FabFilter",
+                "plugin": "Timeless 3",
+                "tip": "Alternative: ping-pong dotted 1/8 with filtered repeats for a wider pattern."
+              }
+            ]
+          },
+          {
+            "id": "delay-fx",
+            "name": "Tape Echo Wash",
+            "role": "Warm, smeared repeats for ambient breaks and outros",
+            "center": {
+              "space": 8,
+              "brightness": 4,
+              "drive": 4
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "UAD Galaxy Tape Echo",
+                "tip": "Long repeats with some wow, on a send; automate feedback up into transitions."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Room / Space",
+        "axes": [
+          "space",
+          "drive"
+        ],
+        "include": {
+          "type": "gte",
+          "axis": "space",
+          "value": 3
+        },
+        "variants": [
+          {
+            "id": "space",
+            "name": "Short Room for Heavy Guitars",
+            "role": "Just enough room to sound recorded in a space - heavy rhythms stay upfront",
+            "center": {
+              "space": 3,
+              "drive": 8
+            },
+            "options": [
+              {
+                "brand": "Valhalla",
+                "plugin": "ValhallaRoom",
+                "tip": "Short room, 0.4-0.8s, on a send at low level, HPF the return at 300Hz."
+              },
+              {
+                "brand": "UAD",
+                "plugin": "UAD Capitol Chambers",
+                "tip": "Alternative: shortest chamber, low send - glues the doubles into one space."
+              }
+            ]
+          },
+          {
+            "id": "space",
+            "name": "Plate / Chamber for Cleans and Leads",
+            "role": "A bigger, smoother space for clean parts and leads",
+            "center": {
+              "space": 7,
+              "drive": 4
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "UAD EMT 140",
+                "tip": "Plate, 1.5-2.5s, 30-50ms pre-delay so the notes stay clear."
+              },
+              {
+                "brand": "UAD",
+                "plugin": "UAD Capitol Chambers",
+                "tip": "Alternative: a medium chamber for a more natural, room-like tail."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Lo-Fi / Effect Moments",
+        "axes": [
+          "lofi",
+          "movement"
+        ],
+        "include": {
+          "type": "gte",
+          "axis": "lofi",
+          "value": 6
+        },
+        "variants": [
+          {
+            "id": "glitch-fx",
+            "name": "Filtered 'Radio' Riff",
+            "role": "The nu-metal intro or verse trick: a riff squeezed into a band-passed, lo-fi sound before the full band hits",
+            "center": {
+              "lofi": 7,
+              "movement": 4
+            },
+            "options": [
+              {
+                "brand": "Soundtoys",
+                "plugin": "FilterFreak",
+                "tip": "Band-pass around 800Hz-2kHz, automated wide open on the downbeat where the band comes in."
+              },
+              {
+                "brand": "Kilohearts",
+                "plugin": "kHs Bitcrush",
+                "tip": "Alternative: light bit reduction on the filtered riff for a scratchier feel."
+              }
+            ]
+          },
+          {
+            "id": "glitch-fx",
+            "name": "Stops, Stutters and Reverses",
+            "role": "Tape stops and reversed swells as transitions into breakdowns",
+            "center": {
+              "lofi": 6,
+              "movement": 8
+            },
+            "options": [
+              {
+                "brand": "Kilohearts",
+                "plugin": "kHs Tape Stop",
+                "tip": "Automate on the last beat before a breakdown."
+              },
+              {
+                "brand": "Kilohearts",
+                "plugin": "kHs Reverser",
+                "tip": "Reversed chord swell leading into the next section."
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "atmosphere": [
+      {
+        "label": "Clean Source",
+        "axes": [
+          "drive",
+          "brightness"
+        ],
+        "include": {
+          "type": "always"
+        },
+        "variants": [
+          {
+            "id": "amp",
+            "name": "Clean, Compressed Source",
+            "role": "Textures start from an even clean tone - drive and fizz turn into mush once they are smeared",
+            "center": {
+              "drive": 1,
+              "brightness": 6
+            },
+            "options": [
+              {
+                "brand": "Neural DSP",
+                "plugin": "Archetype Cory Wong X",
+                "tip": "Clean amp, compressor on, no drive. Roll the guitar's volume in for swells (or automate the input gain)."
+              },
+              {
+                "brand": "Universal Audio",
+                "plugin": "UADx Dream 65 Reverb Amp",
+                "tip": "Alternative: a warmer clean; keep its own reverb low, the space comes later."
+              }
+            ]
+          },
+          {
+            "id": "amp",
+            "name": "Gritty Texture Source",
+            "role": "A touch of drive gives the texture a harder, distorted shimmer for heavier sections",
+            "center": {
+              "drive": 5,
+              "brightness": 5
+            },
+            "options": [
+              {
+                "brand": "Universal Audio",
+                "plugin": "UADx Ruby 63 Top Boost Amp",
+                "tip": "Light crunch only; the texture stages exaggerate everything that goes in."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Texture",
+        "axes": [
+          "space",
+          "movement",
+          "lofi",
+          "brightness"
+        ],
+        "include": {
+          "type": "always"
+        },
+        "variants": [
+          {
+            "id": "texture",
+            "name": "Spectral Smear / Freeze",
+            "role": "Turns notes into evolving, cinematic pads - the core of the atmosphere part",
+            "center": {
+              "space": 8,
+              "movement": 5,
+              "lofi": 3,
+              "brightness": 5
+            },
+            "options": [
+              {
+                "brand": "Sampleson",
+                "plugin": "Aeronaut",
+                "tip": "On its own aux track, 100% wet, fed by a send - not as an insert - so the dry part stays separate. Start from a pad- or texture-style preset and adjust by ear."
+              },
+              {
+                "brand": "Soundtoys",
+                "plugin": "Crystallizer",
+                "tip": "Alternative: granular reverse echoes for a glassier, more rhythmic texture."
+              }
+            ]
+          },
+          {
+            "id": "texture",
+            "name": "Shimmer Pad",
+            "role": "An octave-up shimmer that lifts choruses without adding a synth",
+            "center": {
+              "space": 9,
+              "brightness": 8,
+              "movement": 4
+            },
+            "options": [
+              {
+                "brand": "Valhalla",
+                "plugin": "ValhallaShimmer",
+                "tip": "Shift +12, long decay, 100% wet on a send; HPF the return at 300Hz."
+              },
+              {
+                "brand": "Sampleson",
+                "plugin": "Aeronaut",
+                "tip": "Layer under the shimmer for a less obvious, more textured pad."
+              }
+            ]
+          },
+          {
+            "id": "texture",
+            "name": "Broken / Reversed Grains",
+            "role": "A darker, glitchier texture for intros, interludes and the quiet before a drop",
+            "center": {
+              "lofi": 7,
+              "movement": 7,
+              "space": 6
+            },
+            "options": [
+              {
+                "brand": "Soundtoys",
+                "plugin": "Crystallizer",
+                "tip": "Reverse mode, long splice, synced to the tempo."
+              },
+              {
+                "brand": "Kilohearts",
+                "plugin": "kHs Reverser",
+                "tip": "Alternative: reversed swells into section changes."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Movement",
+        "axes": [
+          "movement",
+          "punch"
+        ],
+        "include": {
+          "type": "gte",
+          "axis": "movement",
+          "value": 4
+        },
+        "variants": [
+          {
+            "id": "modulation",
+            "name": "Slow Chorus / Phase",
+            "role": "Keeps long pads moving so they never sound like a static loop",
+            "center": {
+              "movement": 6,
+              "punch": 4
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "UAD Roland Dimension D",
+                "tip": "Mode 3 or 4 for wide, slow movement."
+              },
+              {
+                "brand": "Soundtoys",
+                "plugin": "PhaseMistress",
+                "tip": "Alternative: very slow rate (2-4 bars), 30% mix."
+              }
+            ]
+          },
+          {
+            "id": "modulation",
+            "name": "Rhythmic Pulse",
+            "role": "A tempo-synced pulse locks the pad to the groove under a riff",
+            "center": {
+              "movement": 8,
+              "punch": 7
+            },
+            "options": [
+              {
+                "brand": "Soundtoys",
+                "plugin": "Tremolator",
+                "tip": "1/8 or 1/16 synced, depth 50-70%, rhythm pattern matched to the kick."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Long Delay",
+        "axes": [
+          "space",
+          "lofi"
+        ],
+        "include": {
+          "type": "gte",
+          "axis": "space",
+          "value": 4
+        },
+        "variants": [
+          {
+            "id": "delay-fx",
+            "name": "Ping-Pong Wash",
+            "role": "Long, filtered repeats that fill the stereo field behind the band",
+            "center": {
+              "space": 7,
+              "lofi": 2
+            },
+            "options": [
+              {
+                "brand": "Valhalla",
+                "plugin": "ValhallaDelay",
+                "tip": "Ping-pong, dotted 1/4 or 1/2, feedback 50-60%, heavy low- and high-cut on the repeats."
+              },
+              {
+                "brand": "FabFilter",
+                "plugin": "Timeless 3",
+                "tip": "Alternative with filter movement on the repeats."
+              }
+            ]
+          },
+          {
+            "id": "delay-fx",
+            "name": "Worn Tape Echo",
+            "role": "Darker, wobbling repeats for a more haunted atmosphere",
+            "center": {
+              "space": 7,
+              "lofi": 7
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "UAD Galaxy Tape Echo",
+                "tip": "Long repeats with wow/flutter up; automate feedback into transitions."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Space",
+        "axes": [
+          "space",
+          "brightness"
+        ],
+        "include": {
+          "type": "always"
+        },
+        "variants": [
+          {
+            "id": "space",
+            "name": "Cinematic Hall",
+            "role": "A long, wide tail that turns the texture into the room around the band",
+            "center": {
+              "space": 9,
+              "brightness": 6
+            },
+            "options": [
+              {
+                "brand": "FabFilter",
+                "plugin": "Pro-R 2",
+                "tip": "Decay 5-10s, pre-delay 40-80ms, 100% wet on a send, low end rolled off."
+              },
+              {
+                "brand": "UAD",
+                "plugin": "UAD Capitol Chambers",
+                "tip": "Alternative: longest chamber for a darker, more natural tail."
+              }
+            ]
+          },
+          {
+            "id": "space",
+            "name": "Dark Chamber",
+            "role": "A shorter, darker space for moodier verses",
+            "center": {
+              "space": 6,
+              "brightness": 3
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "UAD Capitol Chambers",
+                "tip": "Medium decay (2-3s), top end rolled off on the return."
+              },
+              {
+                "brand": "UAD",
+                "plugin": "UAD Hitsville Reverb Chambers",
+                "tip": "Alternative, slightly denser."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Carve It Behind the Band",
+        "axes": [
+          "drive"
+        ],
+        "include": {
+          "type": "always"
+        },
+        "variants": [
+          {
+            "id": "eq",
+            "name": "Make Room for Guitars and Vocals",
+            "role": "The atmosphere fills the gaps; it should duck out of the way of the riffs and the voice",
+            "center": {
+              "drive": 3
+            },
+            "options": [
+              {
+                "brand": "FabFilter",
+                "plugin": "Pro-Q 3",
+                "tip": "HPF 200-300Hz and LPF around 8kHz on the atmosphere bus, so it never adds mud under the heavy guitars."
+              },
+              {
+                "brand": "Wavesfactory",
+                "plugin": "Trackspacer",
+                "tip": "Sidechained from the heavy-guitar bus (or the lead vocal) so the texture ducks when they play and blooms in the gaps."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Width",
+        "axes": [
+          "width"
+        ],
+        "include": {
+          "type": "gte",
+          "axis": "width",
+          "value": 7
+        },
+        "variants": [
+          {
+            "id": "doubling",
+            "name": "Wide Behind Everything",
+            "role": "Push the atmosphere to the sides so the center stays clear for vocals, snare and bass",
+            "center": {
+              "width": 9
+            },
+            "options": [
+              {
+                "brand": "iZotope",
+                "plugin": "Ozone 10 Imager",
+                "tip": "Widen the atmosphere bus above 300Hz only; check it in mono."
+              },
+              {
+                "brand": "Soundtoys",
+                "plugin": "MicroShift",
+                "tip": "Alternative: Style I, 30-50% mix, for a wide but stable image."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Lo-Fi Color",
+        "axes": [
+          "lofi"
+        ],
+        "include": {
+          "type": "gte",
+          "axis": "lofi",
+          "value": 6
+        },
+        "variants": [
+          {
+            "id": "glitch-fx",
+            "name": "Worn, Dusty Color",
+            "role": "Noise and wobble that make the texture feel old and distant",
+            "center": {
+              "lofi": 8
+            },
+            "options": [
+              {
+                "brand": "XLN Audio",
+                "plugin": "RC-20 Retro Color",
+                "tip": "Noise and wobble low, Distort a little, Space off (the reverb stages handle that)."
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "vocals": [
+      {
+        "label": "Pitch Correction",
+        "axes": [
+          "drive"
+        ],
+        "include": {
+          "type": "not",
+          "rule": {
+            "type": "all",
+            "rules": [
+              {
+                "type": "lte",
+                "axis": "drive",
+                "value": 5
+              },
+              {
+                "type": "gte",
+                "axis": "lofi",
+                "value": 4
+              }
+            ]
+          }
+        },
+        "variants": [
+          {
+            "id": "tuning",
+            "name": "Natural Pitch Correction",
+            "role": "Fix the notes that are clearly off, keep the slides and scoops that make it human",
+            "center": {
+              "drive": 4
+            },
+            "options": [
+              {
+                "brand": "Celemony",
+                "plugin": "Melodyne",
+                "tip": "Correct pitch center only on notes that are clearly off; leave pitch drift and transitions alone."
+              },
+              {
+                "brand": "UAD",
+                "plugin": "UAD Antares Auto-Tune Realtime",
+                "tip": "Alternative while tracking: slow retune speed (30-50), key set, humanize up."
+              }
+            ]
+          },
+          {
+            "id": "tuning",
+            "name": "Tune the Cleans, Leave the Screams",
+            "role": "Sung hooks get tight; screams and growls keep their raw pitch",
+            "center": {
+              "drive": 9
+            },
+            "options": [
+              {
+                "brand": "Celemony",
+                "plugin": "Melodyne",
+                "tip": "Tighter correction on sung choruses (post-hardcore hooks are usually tight); skip the screamed and rapped parts entirely."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "The Desync Move",
+        "axes": [
+          "lofi"
+        ],
+        "include": {
+          "type": "all",
+          "rules": [
+            {
+              "type": "lte",
+              "axis": "drive",
+              "value": 5
+            },
+            {
+              "type": "gte",
+              "axis": "lofi",
+              "value": 4
+            }
+          ]
+        },
+        "variants": [
+          {
+            "id": "double-desync",
+            "name": "The Desync Move (do this first, in your DAW)",
+            "role": "This is the core of the sound — it happens before any plugin touches the vocal",
+            "options": [],
+            "note": "Record (or duplicate) the vocal into two takes. Nudge Take B 10-30ms off the grid (earlier or later — try both). Pitch-shift Take B down 5-15 cents using your DAW's native clip pitch tool (not a plugin — a native time/pitch offset, no formant correction). Pan them slightly off-center (10-20%) instead of hard L/R for a subtler, more 'in your head' desync than a wide stereo double.",
+            "center": {
+              "lofi": 6
+            }
+          }
+        ]
+      },
+      {
+        "label": "Tape Warble",
+        "axes": [
+          "lofi"
+        ],
+        "include": {
+          "type": "all",
+          "rules": [
+            {
+              "type": "all",
+              "rules": [
+                {
+                  "type": "lte",
+                  "axis": "drive",
+                  "value": 5
+                },
+                {
+                  "type": "gte",
+                  "axis": "lofi",
+                  "value": 4
+                }
+              ]
+            },
+            {
+              "type": "gte",
+              "axis": "lofi",
+              "value": 5
+            }
+          ]
+        },
+        "variants": [
+          {
+            "id": "tape-warble",
+            "name": "Tape Warble (the wobble)",
+            "role": "Independent wow & flutter per take is what actually sells 'desync' as tape drift, not just a timing error",
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "Ampex ATR-102",
+                "tip": "Insert separately on Take A and Take B. Push wow/flutter amount differently on each (e.g. more flutter on Take B) so the two takes drift out of phase with each other over time."
+              },
+              {
+                "brand": "UAD",
+                "plugin": "Studer A800",
+                "tip": "Alternative/parallel option — slightly more aggressive saturation character if you want more grit under the wobble."
+              },
+              {
+                "brand": "Waves",
+                "plugin": "Kramer Tape",
+                "tip": "Use if you want a 3rd, more lo-fi layer blended low underneath for extra hiss and flutter texture."
+              }
+            ],
+            "center": {
+              "lofi": 7
+            }
+          }
+        ]
+      },
+      {
+        "label": "EQ",
+        "axes": [
+          "drive",
+          "lofi"
+        ],
+        "include": {
+          "type": "always"
+        },
+        "variants": [
+          {
+            "id": "eq-vocal",
+            "name": "Clean Up a Heavy Vocal",
+            "role": "Screams and loud sung parts carry rumble and harsh resonances - remove them before compression exaggerates them",
+            "center": {
+              "drive": 8,
+              "lofi": 2
+            },
+            "options": [
+              {
+                "brand": "FabFilter",
+                "plugin": "Pro-Q 3",
+                "tip": "HPF 100-120Hz (higher on screams), cut boxiness at 300-500Hz, dynamic cut at 2-4kHz that only acts on the harshest notes."
+              },
+              {
+                "brand": "oeksound",
+                "plugin": "soothe2",
+                "tip": "On screams: smooths the piercing resonances without dulling the aggression."
+              }
+            ]
+          },
+          {
+            "id": "eq-vocal",
+            "name": "Gentle Clean-Up",
+            "role": "Clear rumble and mud so later stages work on the voice, not the room",
+            "center": {
+              "drive": 3,
+              "lofi": 2
+            },
+            "options": [
+              {
+                "brand": "FabFilter",
+                "plugin": "Pro-Q 3",
+                "tip": "HPF 80-100Hz, gentle dip 200-300Hz if muddy."
+              }
+            ]
+          },
+          {
+            "id": "eq-vocal",
+            "name": "EQ / Tone",
+            "role": "Dark, warm, slightly muffled — resist the urge to brighten it",
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "Pultec EQP-1A",
+                "tip": "Boost ~60-100Hz and simultaneously cut nearby for that classic Pultec low-end thickness; gentle 'presence' boost around 3kHz kept subtle, not bright."
+              },
+              {
+                "brand": "Plugin Alliance",
+                "plugin": "bx_console SSL 4000 E EQ",
+                "tip": "Alternative/second-stage — high shelf cut above 9-10kHz to keep the top end dusty and OVO-dark."
+              }
+            ],
+            "center": {
+              "drive": 2,
+              "lofi": 6
+            }
+          }
+        ]
+      },
+      {
+        "label": "Main Compression",
+        "axes": [
+          "drive",
+          "lofi"
+        ],
+        "include": {
+          "type": "always"
+        },
+        "variants": [
+          {
+            "id": "compression",
+            "name": "Fast, Aggressive Compression",
+            "role": "Grab every word of a shouted or screamed vocal and keep it in front of a wall of guitars",
+            "center": {
+              "drive": 8,
+              "lofi": 2
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "UAD UA 1176 Rev A",
+                "tip": "Fast attack, ratio 8:1 (all-buttons for screams and rap verses), 6-12dB gain reduction."
+              },
+              {
+                "brand": "Waves",
+                "plugin": "CLA-76",
+                "tip": "Alternative: Bluey, same settings."
+              }
+            ]
+          },
+          {
+            "id": "compression",
+            "name": "Smooth Leveling",
+            "role": "Even out a sung vocal without hearing the compressor",
+            "center": {
+              "drive": 4,
+              "lofi": 2
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "UAD Teletronix LA-2A Silver",
+                "tip": "3-5dB gain reduction; Compress mode."
+              }
+            ]
+          },
+          {
+            "id": "pitch-character",
+            "name": "OVO Low-End Pitch Character",
+            "role": "The moody, pitched-down October's Very Own vocal weight",
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "Fairchild 670",
+                "tip": "Stereo-linked across both takes, slow attack, moderate release — glues the pitched-down double into one warm, heavy vocal body."
+              },
+              {
+                "brand": "UAD",
+                "plugin": "Teletronix LA-2A (Silver or TC)",
+                "tip": "Alternative — smoother, more vintage compression character, less obviously 'squashed' than the 670."
+              }
+            ],
+            "center": {
+              "drive": 2,
+              "lofi": 6
+            }
+          }
+        ]
+      },
+      {
+        "label": "Second Compressor",
+        "axes": [
+          "drive"
+        ],
+        "include": {
+          "type": "not",
+          "rule": {
+            "type": "all",
+            "rules": [
+              {
+                "type": "lte",
+                "axis": "drive",
+                "value": 5
+              },
+              {
+                "type": "gte",
+                "axis": "lofi",
+                "value": 4
+              }
+            ]
+          }
+        },
+        "variants": [
+          {
+            "id": "compression-2",
+            "name": "Serial Smoothing",
+            "role": "A second, gentler compressor after the fast one - loud, dense and still natural",
+            "center": {
+              "drive": 8
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "UAD Teletronix LA-2A Silver",
+                "tip": "2-3dB after the 1176; this is what makes a loud vocal sound finished rather than squashed."
+              },
+              {
+                "brand": "FabFilter",
+                "plugin": "Pro-C 2",
+                "tip": "Alternative: Vocal style, 2-3dB, auto release."
+              }
+            ]
+          },
+          {
+            "id": "compression-2",
+            "name": "Gentle Glue",
+            "role": "A light second stage that keeps a sung vocal steady through loud sections",
+            "center": {
+              "drive": 4
+            },
+            "options": [
+              {
+                "brand": "FabFilter",
+                "plugin": "Pro-C 2",
+                "tip": "Vocal style, 2:1, 1-3dB, auto release."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Vocal Bus Compression",
+        "axes": [
+          "drive"
+        ],
+        "include": {
+          "type": "all",
+          "rules": [
+            {
+              "type": "lte",
+              "axis": "drive",
+              "value": 5
+            },
+            {
+              "type": "gte",
+              "axis": "lofi",
+              "value": 4
+            }
+          ]
+        },
+        "variants": [
+          {
+            "id": "compression-2",
+            "name": "Vocal Bus Compression",
+            "role": "Second-stage glue after the two takes are combined to a bus",
+            "options": [
+              {
+                "brand": "Waves",
+                "plugin": "CLA-76",
+                "tip": "Fast attack, medium release, 4:1 — adds forward presence once the takes are summed."
+              },
+              {
+                "brand": "Plugin Alliance",
+                "plugin": "Shadow Hills Compressor",
+                "tip": "Alternative — musical, opto-style glue with a bit more low-end weight retained."
+              }
+            ],
+            "center": {
+              "drive": 3
+            }
+          }
+        ]
+      },
+      {
+        "label": "Grit / Distortion",
+        "axes": [
+          "drive",
+          "lofi",
+          "brightness"
+        ],
+        "include": {
+          "type": "gte",
+          "axis": "drive",
+          "value": 6
+        },
+        "variants": [
+          {
+            "id": "saturation",
+            "name": "Parallel Scream Grit",
+            "role": "Distortion blended under the dry vocal - more aggression without losing the words",
+            "center": {
+              "drive": 9,
+              "lofi": 3,
+              "brightness": 6
+            },
+            "options": [
+              {
+                "brand": "Soundtoys",
+                "plugin": "Decapitator",
+                "tip": "On a parallel aux: Punish on, style A or N, drive high; blend 20-40% under the dry vocal."
+              },
+              {
+                "brand": "Soundtoys",
+                "plugin": "Little Radiator",
+                "tip": "Alternative: softer, compressed grit for sung parts."
+              }
+            ]
+          },
+          {
+            "id": "saturation",
+            "name": "Megaphone Verse",
+            "role": "The nu-metal verse trick: a filtered, distorted voice that opens up when the chorus hits",
+            "center": {
+              "drive": 7,
+              "lofi": 7,
+              "brightness": 3
+            },
+            "options": [
+              {
+                "brand": "Soundtoys",
+                "plugin": "FilterFreak",
+                "tip": "Band-pass 500Hz-3kHz on the verse; automate it off for the chorus."
+              },
+              {
+                "brand": "Soundtoys",
+                "plugin": "Decapitator",
+                "tip": "After the filter, drive up for a megaphone/bullhorn edge."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "De-Esser",
+        "axes": [
+          "drive"
+        ],
+        "include": {
+          "type": "not",
+          "rule": {
+            "type": "all",
+            "rules": [
+              {
+                "type": "lte",
+                "axis": "drive",
+                "value": 5
+              },
+              {
+                "type": "gte",
+                "axis": "lofi",
+                "value": 4
+              }
+            ]
+          }
+        },
+        "variants": [
+          {
+            "id": "deesser",
+            "name": "De-Esser",
+            "role": "Compression and grit make S's louder - tame them last in the processing chain",
+            "center": {
+              "drive": 5
+            },
+            "options": [
+              {
+                "brand": "FabFilter",
+                "plugin": "Pro-DS",
+                "tip": "Single Vocal mode, 3-6dB on the S's; less on screams, which have little sibilance."
+              },
+              {
+                "brand": "UAD",
+                "plugin": "UAD Precision De-Esser",
+                "tip": "Alternative: 6-8kHz, gentle range."
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "Doubles and Stacks",
+        "axes": [
+          "drive",
+          "width"
+        ],
+        "include": {
+          "type": "all",
+          "rules": [
+            {
+              "type": "not",
+              "rule": {
+                "type": "all",
+                "rules": [
+                  {
+                    "type": "lte",
+                    "axis": "drive",
+                    "value": 5
+                  },
+                  {
+                    "type": "gte",
+                    "axis": "lofi",
+                    "value": 4
+                  }
+                ]
+              }
+            },
+            {
+              "type": "gte",
+              "axis": "width",
+              "value": 6
+            },
+            {
+              "type": "gte",
+              "axis": "drive",
+              "value": 5
+            }
+          ]
+        },
+        "variants": [
+          {
+            "id": "doubling",
+            "name": "Doubles, Stacks and Gang Vocals",
+            "role": "Heavy choruses and screams get their size from extra takes, not plugins",
+            "center": {
+              "drive": 8,
+              "width": 8
+            },
+            "options": [],
+            "note": "Record two extra takes of each chorus and pan them 20-40% left and right under the lead. Stack screams with 2-3 takes. Record gang vocals for breakdowns on their own bus with a roomy reverb. For a part with only one take, use Soundtoys MicroShift at a low mix instead."
+          }
+        ]
+      },
+      {
+        "label": "Modulation",
+        "axes": [
+          "drive",
+          "lofi"
+        ],
+        "include": {
+          "type": "gte",
+          "axis": "movement",
+          "value": 5
+        },
+        "variants": [
+          {
+            "id": "modulation-vocal",
+            "name": "Width Chorus on the Doubles",
+            "role": "Subtle movement on the double-tracks only - the lead stays dry and centered",
+            "center": {
+              "drive": 7,
+              "lofi": 2
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "UAD Roland Dimension D",
+                "tip": "Mode 1 or 2 on the doubles bus only."
+              }
+            ]
+          },
+          {
+            "id": "modulation-vocal",
+            "name": "Subtle Modulation",
+            "role": "Reinforces the drift without turning it into an obvious chorus effect",
+            "options": [
+              {
+                "brand": "Waves",
+                "plugin": "MondoMod",
+                "tip": "Very slow rate, low depth, phaser-leaning blend — parallel bus only, keep it under the mix so it's felt, not heard."
+              }
+            ],
+            "center": {
+              "drive": 2,
+              "lofi": 6
+            }
+          }
+        ]
+      },
+      {
+        "label": "Delay",
+        "axes": [
+          "space",
+          "drive",
+          "lofi"
+        ],
+        "include": {
+          "type": "gte",
+          "axis": "space",
+          "value": 3
+        },
+        "variants": [
+          {
+            "id": "delay-vocal",
+            "name": "Slapback",
+            "role": "One short echo adds size to a shouted vocal without washing it out",
+            "center": {
+              "space": 3,
+              "drive": 8,
+              "lofi": 2
+            },
+            "options": [
+              {
+                "brand": "Soundtoys",
+                "plugin": "EchoBoy",
+                "tip": "Single echo 90-130ms, no feedback, 10-15% mix, low-passed."
+              }
+            ]
+          },
+          {
+            "id": "delay-vocal",
+            "name": "Phrase-End Throws",
+            "role": "Rhythmic echoes on the last word of a line - the post-hardcore chorus move",
+            "center": {
+              "space": 6,
+              "drive": 6,
+              "lofi": 2
+            },
+            "options": [
+              {
+                "brand": "Soundtoys",
+                "plugin": "EchoBoy",
+                "tip": "Quarter or dotted 1/8, on a send, automated up only on line endings."
+              },
+              {
+                "brand": "FabFilter",
+                "plugin": "Timeless 3",
+                "tip": "Alternative: filtered repeats that sit behind the dry vocal."
+              }
+            ]
+          },
+          {
+            "id": "delay-vocal",
+            "name": "Delay Throws",
+            "role": "Washy tails on key phrase-ends, not constant",
+            "options": [
+              {
+                "brand": "FabFilter",
+                "plugin": "Timeless 3",
+                "tip": "Dotted-8th or triplet delay, filtered repeats (low-passed), automate the send in only on phrase tails for that OVO-style trailing echo."
+              }
+            ],
+            "center": {
+              "space": 6,
+              "drive": 2,
+              "lofi": 6
+            }
+          }
+        ]
+      },
+      {
+        "label": "Reverb",
+        "axes": [
+          "space",
+          "drive",
+          "lofi"
+        ],
+        "include": {
+          "type": "always"
+        },
+        "variants": [
+          {
+            "id": "space-vocal",
+            "name": "Short Plate",
+            "role": "A short, bright plate keeps an aggressive vocal upfront but not dry",
+            "center": {
+              "space": 3,
+              "drive": 8,
+              "lofi": 2
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "UAD EMT 140",
+                "tip": "0.8-1.2s, 20-40ms pre-delay, HPF 250Hz on the return."
+              }
+            ]
+          },
+          {
+            "id": "space-vocal",
+            "name": "Big Chorus Chamber",
+            "role": "Open up the chorus - a bigger space for the sung, soaring parts",
+            "center": {
+              "space": 7,
+              "drive": 6,
+              "lofi": 2
+            },
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "UAD Capitol Chambers",
+                "tip": "1.5-2.5s, 40-60ms pre-delay; automate the send up for choruses."
+              },
+              {
+                "brand": "FabFilter",
+                "plugin": "Pro-R 2",
+                "tip": "Alternative: bright hall with a longer decay."
+              }
+            ]
+          },
+          {
+            "id": "space-vocal",
+            "name": "Reverb / Space",
+            "role": "Deep but controlled — the vocal should feel like it's in a room, not floating in a hall",
+            "options": [
+              {
+                "brand": "UAD",
+                "plugin": "Capitol Chambers",
+                "tip": "Medium decay (1.2-1.8s), notable pre-delay (30-50ms) so the dry desync stays intelligible before the tail blooms."
+              },
+              {
+                "brand": "Waves",
+                "plugin": "H-Reverb",
+                "tip": "Alternative — plate algorithm, HF damping up, low mix (10-18%)."
+              }
+            ],
+            "center": {
+              "space": 6,
+              "drive": 2,
+              "lofi": 6
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "vibeChains": {
+    "bass": {
+      "clean-glitch": [
+        {
+          "id": "transient",
+          "name": "1. Pick/Attack Control",
+          "role": "Even out pick or finger attack before compression exaggerates it",
+          "options": [
+            {
+              "brand": "UAD",
+              "plugin": "1176 Rev A/E (fast attack)",
+              "tip": "Light touch, 2-3dB GR max - this is control, not squash."
+            },
+            {
+              "brand": "Plugin Alliance",
+              "plugin": "elysia alpha Compressor",
+              "tip": "Fast attack, auto release - keeps note-to-note dynamics tight without pumping."
+            }
+          ]
+        },
+        {
+          "id": "eq",
+          "name": "2. Low-End Focus EQ",
+          "role": "Carve room for the kick, keep the fundamental honest",
+          "options": [
+            {
+              "brand": "Plugin Alliance",
+              "plugin": "bx_console SSL 4000 E EQ",
+              "tip": "HP at 30-40Hz, small dip 250-350Hz to avoid kick clash, gentle boost 800Hz-1.2kHz for pick definition."
+            },
+            {
+              "brand": "FabFilter",
+              "plugin": "Pro-Q 3",
+              "tip": "Dynamic EQ on 250-350Hz so the cut only kicks in when it's actually clashing."
+            }
+          ]
+        },
+        {
+          "id": "saturation",
+          "name": "3. Harmonic Edge",
+          "role": "Add just enough upper harmonic content that the bass still reads on small speakers",
+          "options": [
+            {
+              "brand": "UAD",
+              "plugin": "Ampex ATR-102",
+              "tip": "Very light drive - this is for harmonics, not tone-shaping."
+            },
+            {
+              "brand": "Soundtoys",
+              "plugin": "Decapitator (Punish mode, low mix)",
+              "tip": "10-20% mix - a whisper of grit, not distortion."
+            }
+          ]
+        },
+        {
+          "id": "glitch-fx",
+          "name": "4. Glitch Accent (subtle, optional)",
+          "role": "One stutter/gate moment per phrase, on a send - matches the drum bus's restraint",
+          "options": [
+            {
+              "brand": "Kilohearts",
+              "plugin": "Stutter",
+              "tip": "Low mix (15-25%), one trigger per phrase max - it should read as a wink, not a gimmick."
+            }
+          ]
+        },
+        {
+          "id": "compression-2",
+          "name": "5. Bus Glue",
+          "role": "Second-stage gentle leveling so the whole take sits at one consistent loudness",
+          "options": [
+            {
+              "brand": "Waves",
+              "plugin": "SSL G-Master Buss Compressor",
+              "tip": "4:1, medium attack, 1-2dB GR - just enough to glue, not to flatten."
+            }
+          ]
+        }
+      ],
+      "heavy-glitch": [
+        {
+          "id": "transient",
+          "name": "1. Attack Shaping",
+          "role": "Exaggerate the pick/pluck before saturation smashes it",
+          "options": [
+            {
+              "brand": "Plugin Alliance",
+              "plugin": "SPL Transient Designer",
+              "tip": "Attack +4-6dB - push it, the saturation stage is about to eat some of that back."
+            }
+          ]
+        },
+        {
+          "id": "saturation",
+          "name": "2. Heavy Saturation/Fuzz",
+          "role": "This is the character stage - where the aggressive tone actually comes from",
+          "options": [
+            {
+              "brand": "Soundtoys",
+              "plugin": "Decapitator (Thrust mode)",
+              "tip": "Drive hard, blend in parallel if the fundamental starts disappearing under the fuzz."
+            },
+            {
+              "brand": "UAD",
+              "plugin": "Studer A800",
+              "tip": "Push input +6-8dB for real tape-compression grit before the compressor stage."
+            }
+          ]
+        },
+        {
+          "id": "compression",
+          "name": "3. Heavy Compression",
+          "role": "Squash it flat, let it pump with the drum bus",
+          "options": [
+            {
+              "brand": "Waves",
+              "plugin": "CLA-76 (all-buttons-in, parallel blend)",
+              "tip": "Blend 40-60% wet - full NY-compression pump without losing the low end entirely."
+            }
+          ]
+        },
+        {
+          "id": "eq",
+          "name": "4. Aggressive EQ",
+          "role": "Carve space against the distorted drum bus, keep the fundamental audible",
+          "options": [
+            {
+              "brand": "Plugin Alliance",
+              "plugin": "bx_console Neve 88RS",
+              "tip": "HP 50-60Hz, boost 700Hz-1kHz hard for cut-through-the-mix midrange."
+            }
+          ]
+        },
+        {
+          "id": "glitch-fx",
+          "name": "5. Glitch/Bitcrush Send",
+          "role": "Chaotic breaks matching the drum bus's fill moments",
+          "options": [
+            {
+              "brand": "Kilohearts",
+              "plugin": "Stutter + Bitcrush (chained)",
+              "tip": "Same chain as the drum bus's glitch send - keep them synced so fills read as one gesture, not two."
+            }
+          ]
+        }
+      ],
+      "psych-trip-hop": [
+        {
+          "id": "compression",
+          "name": "1. Gentle Leveling",
+          "role": "Keep dynamics under control without killing the sway",
+          "options": [
+            {
+              "brand": "UAD",
+              "plugin": "LA-2A (Compress mode)",
+              "tip": "Slow, musical, opto-style leveling - this shouldn't be audible as compression."
+            }
+          ]
+        },
+        {
+          "id": "saturation",
+          "name": "2. Tape Warble",
+          "role": "Independent wow & flutter is what actually sells 'warped' rather than just soft",
+          "options": [
+            {
+              "brand": "UAD",
+              "plugin": "Ampex ATR-102",
+              "tip": "Push wow/flutter amount noticeably - this is the main character of the vibe, not a subtle touch."
+            },
+            {
+              "brand": "Waves",
+              "plugin": "Kramer Tape",
+              "tip": "Alternative/parallel layer for extra hiss and drift underneath."
+            }
+          ]
+        },
+        {
+          "id": "modulation",
+          "name": "3. Filtered Movement",
+          "role": "Slow filter sweep for the sense of something breathing under the mix",
+          "options": [
+            {
+              "brand": "UAD",
+              "plugin": "Moog Multimode Filter",
+              "tip": "Slow LFO on cutoff, subtle depth - a wash, not a wobble-bass effect."
+            }
+          ]
+        },
+        {
+          "id": "eq",
+          "name": "4. Low-Pass Warmth",
+          "role": "Roll off the top so the bass sits hazy and back in the mix",
+          "options": [
+            {
+              "brand": "FabFilter",
+              "plugin": "Pro-Q 3 (gentle low-pass)",
+              "tip": "Roll off above 3-4kHz - let the saturation stage's harmonics be the only 'top end' this bass has."
+            }
+          ]
+        },
+        {
+          "id": "space",
+          "name": "5. Wide, Low Space",
+          "role": "A hint of room so the bass feels like it's inside the same hazy space as everything else",
+          "options": [
+            {
+              "brand": "UAD",
+              "plugin": "EMT 140 Plate",
+              "tip": "Very low mix (5-10%), long pre-delay - felt more than heard."
+            }
+          ]
+        }
+      ],
+      "neo-soul-triphop": [
+        {
+          "id": "compression",
+          "name": "1. Pocket Compression",
+          "role": "Even, felt leveling that locks the bass into the pocket with the drums",
+          "options": [
+            {
+              "brand": "UAD",
+              "plugin": "LA-2A (Limit mode)",
+              "tip": "Slow attack, natural release - the classic warm-bass-in-the-pocket setting."
+            }
+          ]
+        },
+        {
+          "id": "eq",
+          "name": "2. Round, Warm EQ",
+          "role": "Full, round low end without mud - the D'Angelo/Questlove low end this vibe is built on",
+          "options": [
+            {
+              "brand": "Plugin Alliance",
+              "plugin": "bx_console SSL 4000 E EQ",
+              "tip": "Gentle boost 80-120Hz for weight, small dip 300-400Hz to avoid boxiness."
+            }
+          ]
+        },
+        {
+          "id": "saturation",
+          "name": "3. Tube/Tape Warmth",
+          "role": "Soft harmonic saturation - the 'felt not heard' warmth that ties this vibe together",
+          "options": [
+            {
+              "brand": "UAD",
+              "plugin": "Studer A800",
+              "tip": "Light drive only - this should round the note off, not add grit."
+            }
+          ]
+        },
+        {
+          "id": "modulation-vocal",
+          "name": "4. Subtle Chorus (optional)",
+          "role": "A touch of width/movement if the bass feels too static against the Rhodes",
+          "options": [
+            {
+              "brand": "Soundtoys",
+              "plugin": "PhaseMistress",
+              "tip": "Very slow rate, low depth - width, not a phaser effect."
+            }
+          ]
+        }
+      ],
+      "live-organic": [
+        {
+          "id": "compression",
+          "name": "1. Light Leveling",
+          "role": "Just enough to keep a live take consistent - nothing that reads as 'compressed'",
+          "options": [
+            {
+              "brand": "UAD",
+              "plugin": "LA-2A (Compress mode, light)",
+              "tip": "1-3dB GR max - this is safety net compression for a live/busking context, not a tone tool."
+            }
+          ]
+        },
+        {
+          "id": "eq",
+          "name": "2. Natural EQ",
+          "role": "Clean up the room/DI without changing the character of the instrument",
+          "options": [
+            {
+              "brand": "FabFilter",
+              "plugin": "Pro-Q 3",
+              "tip": "HP below 40Hz to remove handling/room rumble, otherwise leave it alone."
+            }
+          ]
+        },
+        {
+          "id": "space",
+          "name": "3. Minimal Room (optional)",
+          "role": "Only if the DI/pickup sounds too dry and dead for the room the rest of the mix implies",
+          "options": [
+            {
+              "brand": "UAD",
+              "plugin": "Capitol Chambers",
+              "tip": "Very low mix (5-8%) - just enough to sound like it's in a room, not a hall."
+            }
+          ]
+        }
+      ],
+      "nu-metal": [
+        {
+          "id": "compression",
+          "name": "1. Even Out the Low End",
+          "role": "Drop-tuned strings vary a lot in level - control them before anything is distorted",
+          "options": [
+            {
+              "brand": "UAD",
+              "plugin": "UAD UA 1176 Rev A",
+              "tip": "Ratio 4:1, fast attack, 4-6dB gain reduction - steady notes so the distortion stage reacts evenly."
+            },
+            {
+              "brand": "FabFilter",
+              "plugin": "Pro-C 2",
+              "tip": "Alternative: Punch style, 4:1, medium-fast attack."
+            }
+          ]
+        },
+        {
+          "id": "saturation",
+          "name": "2. Clean Lows, Distorted Clank",
+          "role": "The nu-metal bass sound: a clean, solid low end with a gritty, clanky top layered over it",
+          "options": [
+            {
+              "brand": "Neural DSP",
+              "plugin": "Parallax X",
+              "tip": "Multiband: keep the low band clean and compressed, drive the mid and high bands hard for clank and growl, then blend to taste."
+            },
+            {
+              "brand": "UAD",
+              "plugin": "UAD Ampeg SVTVR",
+              "tip": "Alternative for a more amp-like growl: gain up, ultra-hi on for extra string clank."
+            }
+          ]
+        },
+        {
+          "id": "eq",
+          "name": "3. Clank and Growl EQ",
+          "role": "Make the bass audible under scooped, drop-tuned guitars - the clank is what the ear follows",
+          "options": [
+            {
+              "brand": "FabFilter",
+              "plugin": "Pro-Q 3",
+              "tip": "HPF 30-35Hz, boost 800Hz-1.2kHz for clank and 2-3kHz for string attack, dynamic cut at 200-300Hz where the kick and guitars overlap."
+            }
+          ]
+        },
+        {
+          "id": "compression-2",
+          "name": "4. Duck Under the Kick",
+          "role": "Let the kick through on every hit so bass and kick move as one",
+          "options": [
+            {
+              "brand": "FabFilter",
+              "plugin": "Pro-C 2",
+              "tip": "Sidechain from the kick, 1-3dB of ducking, fast attack and release."
+            },
+            {
+              "brand": "Wavesfactory",
+              "plugin": "Trackspacer",
+              "tip": "Alternative: sidechained from the kick, low range only."
+            }
+          ]
+        }
+      ],
+      "post-hardcore": [
+        {
+          "id": "compression",
+          "name": "1. Picked-Bass Leveling",
+          "role": "A picked bass under bright guitars needs steady level more than heavy squash",
+          "options": [
+            {
+              "brand": "UAD",
+              "plugin": "UAD Teletronix LA-2A Silver",
+              "tip": "4-6dB gain reduction - smooth, even notes."
+            },
+            {
+              "brand": "UAD",
+              "plugin": "UAD UA 1176 Rev A",
+              "tip": "Alternative for more attack: 4:1, medium attack, 3-5dB."
+            }
+          ]
+        },
+        {
+          "id": "saturation",
+          "name": "2. Mid Growl Blend",
+          "role": "Gritty mids so the bass reads alongside mid-forward guitars, with the low end kept clean",
+          "options": [
+            {
+              "brand": "Neural DSP",
+              "plugin": "Parallax X",
+              "tip": "Moderate drive on the mid band, blend 40-60% - growl without fizz."
+            },
+            {
+              "brand": "Tech 21",
+              "plugin": "SansAmp PSA-1",
+              "tip": "Alternative: classic DI-style drive, blended under the clean signal."
+            }
+          ]
+        },
+        {
+          "id": "eq",
+          "name": "3. Growl EQ",
+          "role": "Give the bass its own space between the kick and the guitars",
+          "options": [
+            {
+              "brand": "FabFilter",
+              "plugin": "Pro-Q 3",
+              "tip": "HPF 35Hz, small cut around 250Hz for the kick, boost 700-900Hz for growl, gentle LPF 6-8kHz if the pick noise is harsh."
+            }
+          ]
+        },
+        {
+          "id": "compression-2",
+          "name": "4. Duck Under the Kick",
+          "role": "Keep the low end tight in fast, dynamic sections",
+          "options": [
+            {
+              "brand": "FabFilter",
+              "plugin": "Pro-C 2",
+              "tip": "Sidechain from the kick, 1-2dB of ducking."
+            }
+          ]
+        }
+      ]
+    },
+    "keys": {
+      "clean-glitch": [
+        {
+          "id": "eq",
+          "name": "1. Bright, Tight EQ",
+          "role": "Clean, modern tone - present without being harsh",
+          "options": [
+            {
+              "brand": "FabFilter",
+              "plugin": "Pro-Q 3",
+              "tip": "Gentle boost 3-5kHz for clarity, HP below 80Hz to keep it out of the bass's way."
+            },
+            {
+              "brand": "Plugin Alliance",
+              "plugin": "bx_console SSL 4000 E EQ",
+              "tip": "Small presence boost, nothing dramatic - this vibe is about control, not color."
+            }
+          ]
+        },
+        {
+          "id": "compression",
+          "name": "2. Controlled Compression",
+          "role": "Even out dynamics so nothing jumps out of the mix",
+          "options": [
+            {
+              "brand": "Waves",
+              "plugin": "Renaissance Compressor",
+              "tip": "Medium attack/release, 2-3dB GR - transparent, not pumping."
+            }
+          ]
+        },
+        {
+          "id": "glitch-fx",
+          "name": "3. Glitch Accent (subtle, optional)",
+          "role": "One stutter/reverse moment per phrase, matching the drum bus's restraint",
+          "options": [
+            {
+              "brand": "Kilohearts",
+              "plugin": "Stutter",
+              "tip": "Low mix, tempo-synced - an accent on a phrase-ending chord, not a constant effect."
+            }
+          ]
+        }
+      ],
+      "heavy-glitch": [
+        {
+          "id": "saturation",
+          "name": "1. Bitcrush/Saturation",
+          "role": "This is the character stage - aggressive, degraded tone",
+          "options": [
+            {
+              "brand": "Kilohearts",
+              "plugin": "Bitcrush",
+              "tip": "Reduce bit depth/sample rate noticeably - this should sound broken on purpose."
+            },
+            {
+              "brand": "Soundtoys",
+              "plugin": "Decapitator (Punish mode)",
+              "tip": "Alternative/parallel layer for more analog-flavored grit instead of digital crush."
+            }
+          ]
+        },
+        {
+          "id": "compression",
+          "name": "2. Heavy Compression",
+          "role": "Squash it to match the aggression of the drum bus and bass",
+          "options": [
+            {
+              "brand": "Waves",
+              "plugin": "CLA-76 (all-buttons-in)",
+              "tip": "Fast attack/release, push hard - let it pump with the rest of the mix."
+            }
+          ]
+        },
+        {
+          "id": "modulation",
+          "name": "3. Chaotic Modulation",
+          "role": "Unstable movement - filter chokes, erratic rate changes",
+          "options": [
+            {
+              "brand": "Kilohearts",
+              "plugin": "Frequency Shifter",
+              "tip": "Fast, irregular rate - deliberately unmusical for a few beats at a time."
+            }
+          ]
+        },
+        {
+          "id": "glitch-fx",
+          "name": "4. Glitch/Stutter Send",
+          "role": "Same chaos as the drum bus's fills, kept in sync",
+          "options": [
+            {
+              "brand": "Kilohearts",
+              "plugin": "Stutter + Bitcrush (chained)",
+              "tip": "Match the drum bus's glitch send settings so fills read as one coordinated hit."
+            }
+          ]
+        }
+      ],
+      "psych-trip-hop": [
+        {
+          "id": "tape-warble",
+          "name": "1. Tape Warble",
+          "role": "Wow & flutter is the core of a warped/hazy EP sound",
+          "options": [
+            {
+              "brand": "UAD",
+              "plugin": "Ampex ATR-102",
+              "tip": "Push wow/flutter amount - this is the main character of the vibe."
+            },
+            {
+              "brand": "Waves",
+              "plugin": "Kramer Tape",
+              "tip": "Alternative/parallel layer for extra hiss and drift."
+            }
+          ]
+        },
+        {
+          "id": "modulation",
+          "name": "2. Chorus/Phaser",
+          "role": "Classic EP movement - width and slow drift",
+          "options": [
+            {
+              "brand": "Soundtoys",
+              "plugin": "PhaseMistress",
+              "tip": "Slow rate, moderate depth - a wide, slow-breathing phase sweep."
+            },
+            {
+              "brand": "UAD",
+              "plugin": "Moog Multimode Filter",
+              "tip": "Alternative - a slow filter sweep instead of/in addition to phasing."
+            }
+          ]
+        },
+        {
+          "id": "delay-fx",
+          "name": "3. Modulated Delay",
+          "role": "Wide, hazy repeats that blur into the space rather than sitting as distinct echoes",
+          "options": [
+            {
+              "brand": "FabFilter",
+              "plugin": "Timeless 3",
+              "tip": "Long feedback, filtered repeats, subtle pitch/time modulation on the delay line itself."
+            }
+          ]
+        },
+        {
+          "id": "space",
+          "name": "4. Wide, Modulated Reverb",
+          "role": "Glue the keys into the same hazy space as the rest of the mix",
+          "options": [
+            {
+              "brand": "Eventide",
+              "plugin": "Blackhole",
+              "tip": "Long, diffuse, modulated - this should feel like it's dissolving into the mix."
+            }
+          ]
+        }
+      ],
+      "neo-soul-triphop": [
+        {
+          "id": "modulation-vocal",
+          "name": "1. Classic Tremolo/Chorus",
+          "role": "The Rhodes-warm movement this whole vibe is built around",
+          "options": [
+            {
+              "brand": "Soundtoys",
+              "plugin": "Tremolator",
+              "tip": "Medium rate, moderate depth - the classic Rhodes tremolo, present but not distracting."
+            },
+            {
+              "brand": "UAD",
+              "plugin": "Moog Multimode Filter",
+              "tip": "Alternative - subtle envelope-following filter movement instead of tremolo."
+            }
+          ]
+        },
+        {
+          "id": "saturation",
+          "name": "2. Tube Warmth",
+          "role": "Soft harmonic saturation - the felt-not-heard warmth D'Angelo/Questlove-style keys live in",
+          "options": [
+            {
+              "brand": "UAD",
+              "plugin": "Studer A800",
+              "tip": "Light drive only - roundness, not grit."
+            }
+          ]
+        },
+        {
+          "id": "compression",
+          "name": "3. Pocket Compression",
+          "role": "Even, musical leveling that locks the keys into the pocket with the bass and drums",
+          "options": [
+            {
+              "brand": "UAD",
+              "plugin": "LA-2A (Limit mode)",
+              "tip": "Slow, natural - the same warm-glue setting the bass chain uses, for cohesion."
+            }
+          ]
+        },
+        {
+          "id": "delay-fx",
+          "name": "4. Tasteful Delay Throws",
+          "role": "Sparse, analog-flavored throws on chord changes - ear candy, not a wash",
+          "options": [
+            {
+              "brand": "Waves",
+              "plugin": "H-Delay",
+              "tip": "Synced 1/8 or dotted-1/8, low feedback, automate in only on chord changes."
+            }
+          ]
+        }
+      ],
+      "live-organic": [
+        {
+          "id": "eq",
+          "name": "1. Natural EQ",
+          "role": "Clean up the room/mic without changing the instrument's real character",
+          "options": [
+            {
+              "brand": "FabFilter",
+              "plugin": "Pro-Q 3",
+              "tip": "HP below 40-50Hz for rumble only - otherwise leave the natural tone alone."
+            }
+          ]
+        },
+        {
+          "id": "compression",
+          "name": "2. Light Leveling",
+          "role": "Just enough for a live take to sit consistently - shouldn't be audible",
+          "options": [
+            {
+              "brand": "UAD",
+              "plugin": "LA-2A (Compress mode, light)",
+              "tip": "1-3dB GR max - safety net compression for a live/busking context."
+            }
+          ]
+        },
+        {
+          "id": "space",
+          "name": "3. Minimal Room",
+          "role": "A believable sense of the real room the instrument was played in",
+          "options": [
+            {
+              "brand": "UAD",
+              "plugin": "Capitol Chambers",
+              "tip": "Low mix, natural decay - this should sound like a room, not an effect."
+            }
+          ]
+        }
+      ],
+      "nu-metal": [
+        {
+          "id": "eq",
+          "name": "1. Sampler EQ",
+          "role": "Nu-metal keys are usually eerie samples or piano loops - squeeze them into a narrow, haunted band",
+          "options": [
+            {
+              "brand": "Soundtoys",
+              "plugin": "FilterFreak",
+              "tip": "Band-pass around 400Hz-3kHz for the eerie, sampled feel; automate it open for the big sections."
+            },
+            {
+              "brand": "FabFilter",
+              "plugin": "Pro-Q 3",
+              "tip": "Alternative: HPF 200Hz, LPF 6kHz - keeps it out of the guitars' way."
+            }
+          ]
+        },
+        {
+          "id": "saturation",
+          "name": "2. Grit",
+          "role": "A little dirt makes clean keys sit with distorted guitars",
+          "options": [
+            {
+              "brand": "Soundtoys",
+              "plugin": "Decapitator",
+              "tip": "Low drive, mix 30-50%."
+            },
+            {
+              "brand": "XLN Audio",
+              "plugin": "RC-20 Retro Color",
+              "tip": "Alternative: noise and wobble for an old, sampled feel."
+            }
+          ]
+        },
+        {
+          "id": "glitch-fx",
+          "name": "3. Turntable Moves",
+          "role": "Tape stops and stutters stand in for the DJ/turntable parts the genre is known for",
+          "options": [
+            {
+              "brand": "Kilohearts",
+              "plugin": "kHs Tape Stop",
+              "tip": "Automate on phrase ends and before drops."
+            },
+            {
+              "brand": "Kilohearts",
+              "plugin": "kHs Bitcrush",
+              "tip": "Light bit reduction on stabs for a scratchier texture."
+            }
+          ]
+        },
+        {
+          "id": "space",
+          "name": "4. Short Dark Space",
+          "role": "A small, dark space - nu-metal keeps the mix dry and close",
+          "options": [
+            {
+              "brand": "UAD",
+              "plugin": "UAD Capitol Chambers",
+              "tip": "Short chamber, low-passed return, low send."
+            }
+          ]
+        }
+      ],
+      "post-hardcore": [
+        {
+          "id": "compression",
+          "name": "1. Piano/Pad Leveling",
+          "role": "Piano intros and pads need even dynamics to sit under a dynamic band",
+          "options": [
+            {
+              "brand": "UAD",
+              "plugin": "UAD Teletronix LA-2A Silver",
+              "tip": "2-4dB, slow and smooth."
+            }
+          ]
+        },
+        {
+          "id": "eq",
+          "name": "2. Make Room for Guitars",
+          "role": "Keys live above the low-mids the guitars and bass occupy",
+          "options": [
+            {
+              "brand": "FabFilter",
+              "plugin": "Pro-Q 3",
+              "tip": "HPF 150-200Hz, dip 300-500Hz, gentle air shelf for intros."
+            }
+          ]
+        },
+        {
+          "id": "modulation",
+          "name": "3. Width",
+          "role": "Spread pads wide so the center stays clear for the vocal",
+          "options": [
+            {
+              "brand": "UAD",
+              "plugin": "UAD Roland Dimension D",
+              "tip": "Mode 2-3 on pads; leave piano intros mostly mono."
+            }
+          ]
+        },
+        {
+          "id": "delay-fx",
+          "name": "4. Dotted Delay",
+          "role": "The same dotted-eighth feel as the guitars, so keys and guitars lock together",
+          "options": [
+            {
+              "brand": "Soundtoys",
+              "plugin": "EchoBoy",
+              "tip": "Dotted 1/8, filtered repeats, 15-25% mix."
+            }
+          ]
+        },
+        {
+          "id": "space",
+          "name": "5. Big Hall",
+          "role": "A long, bright space for intros, breakdown builds and the last chorus",
+          "options": [
+            {
+              "brand": "FabFilter",
+              "plugin": "Pro-R 2",
+              "tip": "Bright hall, 3-5s, automate the send up into the big moments."
+            },
+            {
+              "brand": "UAD",
+              "plugin": "UAD Capitol Chambers",
+              "tip": "Alternative: a darker, more natural tail."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

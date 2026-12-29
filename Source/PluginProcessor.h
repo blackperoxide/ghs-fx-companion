@@ -165,11 +165,13 @@ public:
      * Message-thread only. Stops capturing and runs analysis + recommendation
      * on a background thread (FFTs and plugin-list matching are not real-time
      * safe and are too slow for the message thread too). onComplete is always
-     * called back on the message thread. nearestVibeLabel is one of the 5
-     * original vibe ids, e.g. "heavy-glitch" - just a "closest preset" label,
-     * same as the web app shows for a free-text prompt match.
+     * called back on the message thread. trackType picks which chain is built
+     * (drums, guitar, vocals...). nearestVibeLabel is the closest vibe's display
+     * label, e.g. "Nu-Metal" - a "closest preset" label, same as the web app
+     * shows for a free-text prompt match (bass and keys use that vibe's chain).
      */
     void stopToneCaptureAndAnalyze(
+        GHSChainVariants::TrackType trackType,
         std::function<void(std::vector<GHSToneRecommendation::SuggestedStage> stages,
                             juce::String nearestVibeLabel)> onComplete);
 
