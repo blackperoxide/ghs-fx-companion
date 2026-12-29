@@ -548,6 +548,8 @@ void GHSFXCompanionEditor::handleImportRecipe()
             }
 
             auto remaining = std::make_shared<int>(matchedCount);
+            auto loadedCount = std::make_shared<int>(0);
+            auto failedNames = std::make_shared<juce::StringArray>();
             for (int slotIndex = 0; slotIndex < matches.size(); ++slotIndex)
             {
                 auto& m = matches.getReference(slotIndex);
@@ -555,12 +557,18 @@ void GHSFXCompanionEditor::handleImportRecipe()
                     continue;
 
                 ghsProcessor.loadPluginIntoSlot(slotIndex, m.description,
-                    [this, remaining, unmatchedNames, matchedCount](const juce::String&)
+                    [this, remaining, unmatchedNames, loadedCount, failedNames, matchedCount, stage = m.stageName](const juce::String& error)
                     {
+                        if (error.isEmpty())
+                            ++(*loadedCount);
+                        else
+                            failedNames->add(stage + ": " + error);
                         if (--(*remaining) <= 0)
                         {
                             juce::DynamicObject::Ptr payload = new juce::DynamicObject();
                             payload->setProperty("matchedCount", matchedCount);
+                            payload->setProperty("loadedCount", *loadedCount);
+                            payload->setProperty("failedNames", toVarArray(*failedNames));
                             payload->setProperty("unmatchedNames", toVarArray(*unmatchedNames));
                             webView->emitEventIfBrowserIsVisible("recipeImported", juce::var(payload.get()));
                         }
