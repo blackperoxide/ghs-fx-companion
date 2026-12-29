@@ -636,16 +636,18 @@ document.getElementById("vocalChainBtn").addEventListener("click", async () => {
   if (result && result.stages) showSuggestions(result);
 });
 
-onNative("recipeImported", async ({ matchedCount, unmatchedNames }) => {
+onNative("recipeImported", async ({ loadedCount, unmatchedNames, failedNames }) => {
   await refreshState();
-  if (matchedCount > 0) {
-    let msg = "Recipe imported - " + matchedCount + " plugin(s) loaded.";
-    if (unmatchedNames && unmatchedNames.length > 0)
-      msg += " Not in your library: " + unmatchedNames.join(", ") + ".";
-    showToast(msg, "success");
-  } else {
-    showToast("None of that recipe's plugins were found in your library.", "error");
+  if (typeof loadedCount !== "number") {
+    showToast("Recipe import finished. Check the rack to verify loaded plugins.", "error");
+    return;
   }
+  let msg = "Recipe imported - " + loadedCount + " plugin(s) loaded.";
+  if (unmatchedNames && unmatchedNames.length > 0)
+    msg += " Not in your library: " + unmatchedNames.join(", ") + ".";
+  if (failedNames && failedNames.length > 0)
+    msg += " Failed to load (previous slots retained): " + failedNames.join("; ") + ".";
+  showToast(msg, loadedCount > 0 && !(failedNames && failedNames.length) && !(unmatchedNames && unmatchedNames.length) ? "success" : "error");
 });
 
 /* ============================================================
