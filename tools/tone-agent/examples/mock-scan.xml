@@ -1,0 +1,5 @@
+<KNOWNPLUGINS>
+  <PLUGIN name="Test Synth" manufacturer="Demo Vendor" format="AudioUnit" isInstrument="1"/>
+  <PLUGIN name="Test Tape" manufacturer="Demo Vendor" format="AudioUnit" isInstrument="0"/>
+  <PLUGIN name="Test Delay" manufacturer="Demo Vendor" format="AudioUnit" isInstrument="0"/>
+</KNOWNPLUGINS>
